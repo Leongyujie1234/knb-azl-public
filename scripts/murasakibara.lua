@@ -225,7 +225,7 @@ local function fireVolley()
     if not usePk or not usePk.send then return end
     pcall(function()
         local buf = buffer.create(1)
-        local pow = 35
+        local pow = 55
         buffer.writei8(buf, 0, pow)
         usePk.send({ "volley", false, buf })
     end)
@@ -366,7 +366,7 @@ local function onTitanBlock()
             fireVolley()
             root.CFrame = savedCF
             blocked = true
-            titanCdEnd = os.clock() + 1.0
+            titanCdEnd = os.clock() + 0.25
             stopTitanBlock()
         end
     end
