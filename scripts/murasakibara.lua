@@ -355,11 +355,23 @@ local function fireVolley(powOverride)
     end
 end
 
+-- smoothed ball acceleration (drag + gravity), sampled whenever CFBall.velocity changes
+local ballAccel, abLastVel, abLastT = Vector3.zero, nil, 0
 local function getServerBall()
     local cfb = RS:FindFirstChild("CFBall")
     if cfb and cfb:IsA("CFrameValue") then
         local vv = cfb:FindFirstChild("velocity")
         local vel = (vv and vv:IsA("Vector3Value")) and vv.Value or Vector3.zero
+        local now = os.clock()
+        if abLastVel ~= vel then
+            local dt = now - abLastT
+            if abLastVel and dt > 0.005 and dt < 0.1 then
+                ballAccel = ballAccel:Lerp((vel - abLastVel) / dt, 0.5)
+            elseif not abLastVel or dt >= 0.1 then
+                ballAccel = Vector3.zero
+            end
+            abLastVel, abLastT = vel, now
+        end
         return cfb.Value.Position, vel, true
     end
     for _, ch in ipairs(workspace.Terrain:GetChildren()) do
@@ -386,8 +398,27 @@ local function physicsBlinkVolley(char, root, targetPos, aimDir, pow)
 
     local ping = 0
     pcall(function() ping = plr:GetNetworkPing() end)
-    local holdTime = math.clamp(ping + 0.055, 0.055, 0.11)
-    local leadTime = math.clamp(ping + 0.03, 0.03, 0.10)
+    -- Server validates against our physics-replicated HRP, which lags; park on the ball's future path instead of on the ball.
+    local bPos0, bVel0 = getServerBall()
+    if not bPos0 or not bVel0 or bVel0.Magnitude < 12 then
+        blinkBusy = false
+        if not thorActive then char:SetAttribute("cantgetball", false) end
+        return
+    end
+    local tLead = math.clamp(ping + 0.12, 0.12, 0.35)
+    local acc = ballAccel
+    local interceptPos = bPos0 + bVel0 * tLead + acc * (0.5 * tLead * tLead)
+    local ballDir = (bVel0 + acc * tLead)
+    ballDir = ballDir.Magnitude > 0.1 and ballDir.Unit or bVel0.Unit
+    local faceFlat = flat(-ballDir)
+    if faceFlat.Magnitude < 0.05 then faceFlat = flat(saveRootCF.LookVector) end
+    faceFlat = faceFlat.Unit
+    -- ball passes ~1.5 studs in front of chest (matches native Volley Offset range)
+    local parkPos = interceptPos - faceFlat * 1.5 - Vector3.new(0, 1.2, 0)
+    if parkPos.Y < 3 then parkPos = Vector3.new(parkPos.X, 3, parkPos.Z) end
+    local parkCF = CFrame.lookAt(parkPos, parkPos + faceFlat)
+    local hitPoint = parkPos + faceFlat * 1.5 + Vector3.new(0, 1.2, 0)
+    local holdUntil = os.clock() + tLead + 0.25
 
     local CAM_LOCK = "MuraCamLock"
     pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
@@ -399,34 +430,27 @@ local function physicsBlinkVolley(char, root, targetPos, aimDir, pow)
     end
 
     local ok, err = pcall(function()
-        local curTarget = targetPos
-        local holdEnd = os.clock() + holdTime
-        while not disabled and root.Parent and os.clock() < holdEnd do
-            local bPos, bVel = getServerBall()
-            if bPos then
-                curTarget = bPos + (bVel or Vector3.zero) * leadTime
-            end
-            root.CFrame = CFrame.new(curTarget) * CFrame.Angles(0, yaw, 0)
+        local lastFire = 0
+        local fired = false
+        while not disabled and root.Parent and os.clock() < holdUntil do
+            root.CFrame = parkCF
             root.AssemblyLinearVelocity = Vector3.zero
+            local bPos, bVel = getServerBall()
+            if not bPos then break end
+            bVel = bVel or Vector3.zero
+            -- where the server ball will be when our packet lands (~1 ping ahead of the replicated CFBall)
+            local predicted = bPos + bVel * ping
+            local now = os.clock()
+            if (predicted - hitPoint).Magnitude < 8 and (now - lastFire) >= 0.05 then
+                lastFire = now
+                fired = true
+                sendAimPacket(root, aimDir, hitPoint)
+                fireVolley(pow)
+                fireVolley(pow)
+            end
+            if fired and (bPos - hitPoint):Dot(ballDir) > 8 then break end
             RunService.Heartbeat:Wait()
         end
-
-        if disabled or not root.Parent then return end
-        sendAimPacket(root, aimDir, curTarget)
-        fireVolley(pow)
-        fireVolley(pow)
-        fireVolley(pow)
-
-        RunService.Heartbeat:Wait()
-        if disabled or not root.Parent then return end
-        local bPos2, bVel2 = getServerBall()
-        if bPos2 then
-            curTarget = bPos2 + (bVel2 or Vector3.zero) * leadTime
-        end
-        sendAimPacket(root, aimDir, curTarget)
-        fireVolley(pow)
-        fireVolley(pow)
-        fireVolley(pow)
     end)
     if not ok then dbg("physicsBlinkVolley err:", err) end
 
@@ -533,14 +557,7 @@ local function onTitanBlock()
         local t = os.clock()
         local horizDist = flat(bPos - root.Position).Magnitude
 
-        if volleyWatchVel and volleyWatchVel.Magnitude > 8 and t <= volleyWatchUntil and bVel and bVel.Magnitude > 8 and horizDist <= 16 then
-            if volleyWatchVel.Unit:Dot(bVel.Unit) < 0.15 or (bVel - volleyWatchVel).Magnitude > 36 then
-                blocked = true
-                dbg("Titan Block: shot blocked")
-                stopTitanBlock()
-                return
-            end
-        end
+        -- (removed velocity-change "blocked" check: natural drag/gravity tripped it and ended the block after one burst)
 
         local ping = 0
         pcall(function() ping = plr:GetNetworkPing() end)
