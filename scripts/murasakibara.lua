@@ -340,7 +340,7 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if (t - volleyCooldownUntil) >= 0.35 then
+        if (t - volleyCooldownUntil) >= 0.12 then
             volleyCooldownUntil = t
             volleyWatchVel = bVel
             volleyWatchUntil = t + 0.25
