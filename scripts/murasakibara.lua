@@ -40,6 +40,7 @@ local Lighting = game:GetService("Lighting")
 
 local titanCdEnd = 0
 local titanActive = false
+local stopActiveTitan = nil
 
 local function hotbar()
     local g = plr:FindFirstChild("PlayerGui")
@@ -232,7 +233,10 @@ local function findLooseBalls()
 end
 
 local function onTitanBlock()
-    if disabled or titanActive then return end
+    if disabled then return end
+    if titanActive and stopActiveTitan then
+        stopActiveTitan()
+    end
     local now = os.clock()
     if now < titanCdEnd then return end
 
@@ -286,10 +290,12 @@ local function onTitanBlock()
     local function stopTitanBlock()
         if not titanActive then return end
         titanActive = false
+        if stopActiveTitan == stopTitanBlock then stopActiveTitan = nil end
         if hbConn then hbConn:Disconnect(); hbConn = nil end
         if terrainConn then terrainConn:Disconnect(); terrainConn = nil end
         if fxConn then fxConn:Disconnect(); fxConn = nil end
     end
+    stopActiveTitan = stopTitanBlock
 
     local function tryBlockBall(bPart)
         if disabled or not titanActive or blocked or not root.Parent then return end
