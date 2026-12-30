@@ -348,7 +348,7 @@ local function onTitanBlock()
             local savedCF = root.CFrame
             local aimFlat = flat(leadPos - root.Position)
             local yaw = aimFlat.Magnitude > 0.1 and math.atan2(-aimFlat.X, -aimFlat.Z) or 0
-            root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0)
+            root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.rad(-75), 0, 0)
             fireVolley()
             root.CFrame = savedCF
         end
