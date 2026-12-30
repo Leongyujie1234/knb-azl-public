@@ -50,11 +50,16 @@ local TITAN_JUMP_POWER = 105
 local TITAN_MAX_VOLLEYS = 2
 local TITAN_AUTO_MIN_HEIGHT = 8
 local TITAN_AUTO_MIN_SPEED = 18
+local REFLEX_CD = 4
+local REFLEX_DIST = 26
+local REFLEX_DURATION = 0.14
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
 
 local Lighting = game:GetService("Lighting")
 
 local titanCdEnd = 0
+local reflexCdEnd = 0
+local reflexActive = false
 local titanActive = false
 local stopActiveTitan = nil
 
@@ -147,6 +152,22 @@ local function applyUI()
                 rs.Text = "Block"
                 rs.Visible = true
             end
+        elseif s.Name == "skill2" and s:IsA("GuiObject") then
+            rememberUI(s, "Visible")
+            s.Visible = true
+            local base = s:FindFirstChild("Base")
+            local tn = base and base:FindFirstChild("ToolName")
+            local rs = base and base:FindFirstChild("Reuse")
+            if tn then
+                rememberUI(tn, "Text")
+                tn.Text = "Fast Reflexes"
+            end
+            if rs then
+                rememberUI(rs, "Text")
+                rememberUI(rs, "Visible")
+                rs.Text = "Dash"
+                rs.Visible = true
+            end
         elseif s:IsA("GuiObject") then
             rememberUI(s, "Visible")
             s.Visible = false
@@ -177,6 +198,19 @@ local function syncCooldownUI()
         cd.Size = UDim2.new(1, 0, -rem, 0)
     else
         cd.Visible = false
+    end
+    local s2 = hb:FindFirstChild("skill2")
+    local cd2 = s2 and s2:FindFirstChild("Cooldown")
+    if cd2 and cd2:IsA("GuiObject") then
+        rememberUI(cd2, "Visible")
+        rememberUI(cd2, "Size")
+        if REFLEX_CD > 0 and now < reflexCdEnd then
+            local rem = math.clamp((reflexCdEnd - now) / REFLEX_CD, 0, 1)
+            cd2.Visible = true
+            cd2.Size = UDim2.new(1, 0, -rem, 0)
+        else
+            cd2.Visible = false
+        end
     end
 end
 
@@ -391,6 +425,60 @@ local function onTitanBlock()
     end)
 end
 
+local function findBallCarrierPos(myChar)
+    local chars = workspace:FindFirstChild("characters")
+    if chars then
+        for _, ch in ipairs(chars:GetChildren()) do
+            if ch ~= myChar and ch:FindFirstChild("Ball") then
+                local r = ch:FindFirstChild("HumanoidRootPart")
+                if r then return r.Position end
+            end
+        end
+    end
+    local loose = findLooseBalls()[1]
+    return loose and loose.Position or nil
+end
+
+local function onFastReflexes()
+    if disabled or reflexActive then return end
+    local now = os.clock()
+    if now < reflexCdEnd then return end
+    local char = plr.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not char or not root then return end
+
+    local targetPos = findBallCarrierPos(char)
+    local dir = targetPos and flat(targetPos - root.Position) or flat(root.CFrame.LookVector)
+    if dir.Magnitude < 0.05 then dir = Vector3.new(0, 0, -1) end
+    dir = dir.Unit
+
+    reflexCdEnd = now + REFLEX_CD
+    reflexActive = true
+    local startPos = root.Position
+    local endPos = startPos + dir * REFLEX_DIST
+    local startedAt = now
+    local wasAnchored = root.Anchored
+    root.Anchored = false
+    dbg("Fast Reflexes activated")
+
+    local conn
+    conn = RunService.Heartbeat:Connect(function()
+        if disabled or not root.Parent then
+            reflexActive = false
+            if conn then conn:Disconnect() end
+            return
+        end
+        local alpha = math.clamp((os.clock() - startedAt) / REFLEX_DURATION, 0, 1)
+        local cur = startPos:Lerp(endPos, alpha)
+        root.CFrame = CFrame.lookAt(cur, cur + dir)
+        if alpha >= 1 then
+            reflexActive = false
+            root.Anchored = wasAnchored
+            if conn then conn:Disconnect() end
+        end
+    end)
+end
+
 local function disable()
     if disabled then return end
     disabled = true
@@ -467,8 +555,12 @@ table.insert(conns, plr.CharacterAdded:Connect(function()
 end))
 
 CAS:BindActionAtPriority(ACTION, function(_, state, input)
-    if state == Enum.UserInputState.Begin and input.KeyCode == Enum.KeyCode.One then
-        onTitanBlock()
+    if state == Enum.UserInputState.Begin then
+        if input.KeyCode == Enum.KeyCode.One then
+            onTitanBlock()
+        elseif input.KeyCode == Enum.KeyCode.Two then
+            onFastReflexes()
+        end
     end
     return Enum.ContextActionResult.Sink
 end, false, Enum.ContextActionPriority.High.Value + 100,
