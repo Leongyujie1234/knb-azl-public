@@ -380,7 +380,7 @@ local function onTitanBlock()
         end
 
         local vertDist = math.abs(bPos.Y - root.Position.Y)
-        local leadPos = bPos + (bVel or Vector3.zero) * 0.02
+        local leadPos = bPos + (bVel or Vector3.zero) * 0.04
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
@@ -397,10 +397,9 @@ local function onTitanBlock()
             root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.rad(-75), 0, 0)
             sendAimPacket(root, downDir)
             fireVolley()
+            fireVolley()
             root.CFrame = savedCF
-            blocked = true
-            titanCdEnd = os.clock() + 0.25
-            stopTitanBlock()
+            volleyCooldownUntil = t + 0.12
         end
     end
 
