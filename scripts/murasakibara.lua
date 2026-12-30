@@ -47,7 +47,7 @@ local TITAN_DURATION = 1.05
 local TITAN_RADIUS = 60
 local TITAN_MAX_HEIGHT = 120
 local TITAN_JUMP_POWER = 105
-local TITAN_MAX_VOLLEYS = 5
+local TITAN_MAX_VOLLEYS = 2
 local TITAN_AUTO_MIN_HEIGHT = 8
 local TITAN_AUTO_MIN_SPEED = 18
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
@@ -343,7 +343,7 @@ local function onTitanBlock()
         local closestDist = bVel and (bPos + bVel * tClosest - root.Position).Magnitude or horizDist
         local inInterceptWindow = (horizDist <= 18) or (tClosest <= 0.14 and closestDist <= 22)
 
-        if inInterceptWindow and volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.03 then
+        if (t - startedAt) >= 0.20 and inInterceptWindow and volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.03 then
             volleyCooldownUntil = t
             volleyCount += 1
             volleyWatchVel = bVel
@@ -366,9 +366,13 @@ local function onTitanBlock()
     end)
 
     hbConn = RunService.Heartbeat:Connect(function()
-        if disabled or not titanActive or not root.Parent or (os.clock() - startedAt) >= TITAN_DURATION then
+        local nowT = os.clock()
+        if disabled or not titanActive or not root.Parent or (nowT - startedAt) >= TITAN_DURATION then
             stopTitanBlock()
             return
+        end
+        if (nowT - startedAt) >= 0.20 and (nowT - startedAt) <= 0.75 then
+            root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
         end
         for _, bPart in ipairs(findLooseBalls()) do
             tryBlockBall(bPart)
