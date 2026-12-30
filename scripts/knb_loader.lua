@@ -241,10 +241,17 @@ local function showStyleToast(msg)
     end)
 end
 
+local function isCustomStyleText(txt)
+    for _, m in ipairs(MOVESETS) do
+        if txt == "STYLE: " .. m.id then return true end
+    end
+    return false
+end
+
 local function updateLobbyStyleLabel()
     local lbl = getLobbyStyleLabel()
     if not lbl then return end
-    if origLobbyStyleText == nil and not (lbl.Text == "STYLE: akashi" or lbl.Text == "STYLE: nash") then
+    if origLobbyStyleText == nil and not isCustomStyleText(lbl.Text) then
         origLobbyStyleText = lbl.Text
     end
     if activeId then
@@ -477,17 +484,25 @@ local function clearInjectedCards()
     table.clear(cardRefs)
 end
 
+local function hasAllCards(list)
+    if not (list and list.Parent) then return false end
+    for _, m in ipairs(MOVESETS) do
+        if not list:FindFirstChild("KNBStyle_" .. m.id) then return false end
+    end
+    return true
+end
+
 local function tryInject()
     if not alive then return end
     local list, template = findStylesContainer()
     if not list or not template then return end
-    if hookedList == list and list:FindFirstChild("KNBStyle_akashi") and list:FindFirstChild("KNBStyle_nash") then
+    if hookedList == list and hasAllCards(list) then
         return
     end
 
     clearInjectedCards()
     for _, existing in ipairs(list:GetChildren()) do
-        if existing.Name == "KNBStyle_akashi" or existing.Name == "KNBStyle_nash" then
+        if existing.Name:sub(1, 9) == "KNBStyle_" then
             pcall(function() existing:Destroy() end)
         end
     end
@@ -520,7 +535,7 @@ task.spawn(function()
     while alive do
         task.wait(1.0)
         if not alive then break end
-        if not (hookedList and hookedList.Parent and hookedList:FindFirstChild("KNBStyle_akashi")) then
+        if not hasAllCards(hookedList) then
             tryInject()
         end
     end
