@@ -550,8 +550,7 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if not blinkBusy and (t - volleyCooldownUntil) >= 0.20 then
-            volleyCooldownUntil = t
+        if not blinkBusy then
             volleyWatchVel = bVel
             volleyWatchUntil = t + 0.35
 
