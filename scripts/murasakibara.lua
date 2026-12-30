@@ -566,8 +566,8 @@ local function onThorsHammer()
     thorActive = true
     local startedAt = now
     local _, startYaw = root.CFrame:ToOrientation()
-    local lastVolley = 0
     local lastFlick = 0
+    local flickCount = 0
     dbg("Thor's Hammer activated")
 
     pcall(function()
@@ -586,10 +586,11 @@ local function onThorsHammer()
         if elapsed < 0.72 then
             local spinAlpha = math.clamp(elapsed / 0.45, 0, 1)
             root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
-            if (os.clock() - lastFlick) >= 0.04 then
+            if flickCount < 10 and (os.clock() - lastFlick) >= 0.06 then
                 lastFlick = os.clock()
+                flickCount += 1
                 pcall(function()
-                    usePk.send({ "kick", 22, false, vector.create(0, 1, 0), "basicShot" })
+                    usePk.send({ "kick", 5, false, vector.create(0, 1, 0), "basicShot" })
                 end)
             end
         else
