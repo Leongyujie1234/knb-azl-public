@@ -400,27 +400,21 @@ local function physicsBlinkVolley(char, root, targetPos, aimDir, pow)
 
     local ping = 0
     pcall(function() ping = plr:GetNetworkPing() end)
-    -- Server validates against our physics-replicated HRP, which lags; park on the ball's future path instead of on the ball.
     local bPos0, bVel0 = getServerBall()
     if not bPos0 or not bVel0 or bVel0.Magnitude < 12 then
         blinkBusy = false
         if not thorActive then char:SetAttribute("cantgetball", false) end
         return
     end
-    local tLead = math.clamp(ping + 0.12, 0.12, 0.35)
-    local acc = ballAccel
-    local interceptPos = bPos0 + bVel0 * tLead + acc * (0.5 * tLead * tLead)
-    local ballDir = (bVel0 + acc * tLead)
-    ballDir = ballDir.Magnitude > 0.1 and ballDir.Unit or bVel0.Unit
-    local faceFlat = flat(-ballDir)
-    if faceFlat.Magnitude < 0.05 then faceFlat = flat(saveRootCF.LookVector) end
-    faceFlat = faceFlat.Unit
-    -- ball passes ~1.5 studs in front of chest (matches native Volley Offset range)
-    local parkPos = interceptPos - faceFlat * 1.5 - Vector3.new(0, 1.2, 0)
-    if parkPos.Y < 3 then parkPos = Vector3.new(parkPos.X, 3, parkPos.Z) end
-    local parkCF = CFrame.lookAt(parkPos, parkPos + faceFlat)
-    local hitPoint = parkPos + faceFlat * 1.5 + Vector3.new(0, 1.2, 0)
-    local holdUntil = os.clock() + tLead + 0.35
+    local initDir = bVel0.Unit
+    local leadTime = math.clamp(ping + 0.02, 0.02, 0.08)
+    local holdUntil = os.clock() + 0.24
+
+    local bv = Instance.new("BodyVelocity")
+    bv.Name = "TitanInterceptBV"
+    bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+    bv.Velocity = bVel0
+    bv.Parent = root
 
     local CAM_LOCK = "MuraCamLock"
     pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
@@ -433,31 +427,33 @@ local function physicsBlinkVolley(char, root, targetPos, aimDir, pow)
 
     local ok, err = pcall(function()
         local lastFire = 0
-        local minD = math.huge
         while not disabled and root.Parent and os.clock() < holdUntil do
-            root.CFrame = parkCF
-            root.AssemblyLinearVelocity = Vector3.zero
             local bPos, bVel = getServerBall()
             if not bPos then break end
             bVel = bVel or Vector3.zero
-            -- where the server ball will be when our packet lands (~1 ping ahead of the replicated CFBall)
-            local predicted = bPos + bVel * ping
-            local d = math.min((predicted - hitPoint).Magnitude, (predicted - parkPos).Magnitude)
+            -- stop riding once the volley actually redirects the ball (>75 deg turn)
+            if bVel.Magnitude > 15 and bVel.Unit:Dot(initDir) < 0.25 then
+                break
+            end
+            local leadPos = bPos + bVel * leadTime
+            local targetPosNow = Vector3.new(leadPos.X, math.max(leadPos.Y - 1.5, 3), leadPos.Z)
+            -- match ball velocity via BodyVelocity so server physics keeps HRP locked beside the ball
+            bv.Velocity = bVel
+            root.AssemblyLinearVelocity = bVel
+            root.CFrame = CFrame.new(targetPosNow) * CFrame.Angles(0, yaw, 0)
             local now = os.clock()
-            -- monitor log: volleys fired at ~10 studs missed while the ball later passed within ~3, so only fire up close, every frame
-            if d < 6 and (now - lastFire) >= 0.03 then
+            if (now - lastFire) >= 0.025 then
                 lastFire = now
-                sendAimPacket(root, aimDir, hitPoint)
+                sendAimPacket(root, aimDir, leadPos)
                 fireVolley(pow)
                 fireVolley(pow)
             end
-            if minD < 6 and d > minD + 3 then break end -- ball has passed
-            if d < minD then minD = d end
             RunService.Heartbeat:Wait()
         end
     end)
     if not ok then dbg("physicsBlinkVolley err:", err) end
 
+    if bv and bv.Parent then pcall(function() bv:Destroy() end) end
     pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
     if cam and oldCamType then
         cam.CameraType = oldCamType
