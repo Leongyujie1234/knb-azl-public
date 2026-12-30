@@ -600,11 +600,12 @@ local function onThorsHammer()
         if elapsed < 0.72 then
             local spinAlpha = math.clamp(elapsed / 0.45, 0, 1)
             root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
-            if flickCount < 10 and (os.clock() - lastFlick) >= 0.06 then
+            if flickCount < 20 and (os.clock() - lastFlick) >= 0.03 then
                 lastFlick = os.clock()
                 flickCount += 1
                 sendAimPacket(root, Vector3.new(0, 1, 0))
-                fireVolley(65)
+                fireVolley(35)
+                fireVolley(35)
             end
         else
             thorActive = false
