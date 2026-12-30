@@ -52,7 +52,7 @@ local TITAN_AUTO_MIN_HEIGHT = 8
 local TITAN_AUTO_MIN_SPEED = 18
 local REFLEX_CD = 4
 local REFLEX_DIST = 26
-local REFLEX_DURATION = 0.14
+local REFLEX_DURATION = 0.32
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
 
 local Lighting = game:GetService("Lighting")
@@ -466,10 +466,11 @@ local function onFastReflexes()
             if conn then conn:Disconnect() end
             return
         end
-        local alpha = math.clamp((os.clock() - startedAt) / REFLEX_DURATION, 0, 1)
+        local t = math.clamp((os.clock() - startedAt) / REFLEX_DURATION, 0, 1)
+        local alpha = 1 - (1 - t) ^ 3
         local cur = startPos:Lerp(endPos, alpha)
         root.CFrame = CFrame.lookAt(cur, cur + dir)
-        if alpha >= 1 then
+        if t >= 1 then
             reflexActive = false
             root.Anchored = wasAnchored
             if conn then conn:Disconnect() end
