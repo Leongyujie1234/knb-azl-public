@@ -595,6 +595,8 @@ local function onThorsHammer()
                 pcall(function()
                     usePk.send({ "kick", fPow, false, vector.create(0, 1, 0), "basicShot" })
                 end)
+                sendAimPacket(root, Vector3.new(0, 1, 0))
+                fireVolley(65)
             end
         else
             thorActive = false
@@ -644,7 +646,7 @@ local function updateTitanRangeVisual(root)
         p.Parent = workspace
         titanRangePart = p
     end
-    titanRangePart.CFrame = CFrame.new(root.Position.X, 0.35, root.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
+    titanRangePart.CFrame = CFrame.new(root.Position.X, math.max(root.Position.Y - 2.5, 0.35), root.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
 end
 
 local function disable()
