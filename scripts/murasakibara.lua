@@ -587,7 +587,7 @@ local function onThorsHammer()
         local vel = root.AssemblyLinearVelocity
         root.AssemblyLinearVelocity = Vector3.new(vel.X, 85, vel.Z)
         if usePk and usePk.send then
-            usePk.send({ "kick", 18, false, vector.create(0, 1, 0), "basicShot" })
+            usePk.send({ "kick", 14, false, vector.create(0, 1, 0), "basicShot" })
         end
     end)
 
@@ -597,7 +597,6 @@ local function onThorsHammer()
         thorActive = false
         if thorStopFn == stopThor then thorStopFn = nil end
         if conn then conn:Disconnect(); conn = nil end
-        pcall(function() if root and root.Parent then root.Anchored = false end end)
     end
     thorStopFn = stopThor
 
@@ -607,17 +606,30 @@ local function onThorsHammer()
             return
         end
         local elapsed = os.clock() - startedAt
-        if elapsed >= 0.25 and not root.Anchored then
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.Anchored = true
+        if elapsed >= 0.85 then
+            stopThor()
+            return
         end
-        local spinAlpha = (elapsed / 0.45) % 1
+        local spinAlpha = math.clamp(elapsed / 0.45, 0, 1)
         root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
         if (os.clock() - lastFlick) >= 0.03 then
             lastFlick = os.clock()
-            sendAimPacket(root, Vector3.new(0, 1, 0))
-            fireVolley(35)
-            fireVolley(35)
+            local b = findLooseBalls()[1]
+            if b then
+                local aim = flat(b.Position - root.Position)
+                local dir = aim.Magnitude > 0.1 and aim.Unit or flat(root.CFrame.LookVector).Unit
+                if cfPk and cfPk.send then
+                    local fakeEye = b.Position + Vector3.new(0, 1.5, 0)
+                    pcall(function()
+                        cfPk.send({
+                            adjustedDirection = dir,
+                            camCFrame = CFrame.lookAt(fakeEye, fakeEye + dir),
+                        })
+                    end)
+                end
+                fireVolley(1)
+                fireVolley(1)
+            end
         end
     end)
 end
