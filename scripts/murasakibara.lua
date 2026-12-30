@@ -531,7 +531,9 @@ local function onFastReflexes()
     end)
 end
 
+local cachedGoalPos = nil
 local function findEnemyGoalPos(myChar, root)
+    if cachedGoalPos then return cachedGoalPos end
     local myTeam = myChar:GetAttribute("Team") or (plr.Team and plr.Team.Name)
     local oppName = (myTeam == "Home" or myTeam == "A") and "away" or ((myTeam == "Away" or myTeam == "B") and "home" or nil)
     local bestPos, bestDist = nil, math.huge
@@ -550,10 +552,14 @@ local function findEnemyGoalPos(myChar, root)
             end
         end
     end
-    if bestPos then return bestPos end
+    if bestPos then
+        cachedGoalPos = bestPos
+        return bestPos
+    end
     local a = Vector3.new(243.573, 3.063, -1238.960)
     local b = Vector3.new(242.037, 3.063, -1960.907)
-    return flat(root.Position - a).Magnitude <= flat(root.Position - b).Magnitude and a or b
+    cachedGoalPos = flat(root.Position - a).Magnitude <= flat(root.Position - b).Magnitude and a or b
+    return cachedGoalPos
 end
 
 local function onThorsHammer()
@@ -629,13 +635,14 @@ local function updateThorRangeVisual(char, root)
         p.CanTouch = false
         p.Material = Enum.Material.Neon
         p.Color = PURPLE_TOP
-        p.Transparency = 0.85
-        p.Size = Vector3.new(0.25, THOR_RANGE * 2, THOR_RANGE * 2)
+        p.Transparency = 0.72
+        p.Size = Vector3.new(0.4, THOR_RANGE * 2, THOR_RANGE * 2)
         p.Parent = workspace
         thorRangePart = p
+        local gp = findEnemyGoalPos(char, root)
+        p.CFrame = CFrame.new(gp.X, root.Position.Y - 2.5, gp.Z) * CFrame.Angles(0, 0, math.rad(90))
+        dbg("Thor's Hammer goalPos =", gp)
     end
-    local gp = findEnemyGoalPos(char, root)
-    thorRangePart.CFrame = CFrame.new(gp.X, 0.25, gp.Z) * CFrame.Angles(0, 0, math.rad(90))
 end
 
 local function disable()
