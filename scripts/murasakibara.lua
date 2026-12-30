@@ -53,6 +53,8 @@ local TITAN_AUTO_MIN_SPEED = 18
 local REFLEX_CD = 4
 local REFLEX_DIST = 42
 local REFLEX_DURATION = 0.32
+local THOR_CD = 8
+local THOR_RANGE = 110
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
 local SHIDOU_RUN_ANIM = "rbxassetid://95359966795185"
 
@@ -60,7 +62,9 @@ local Lighting = game:GetService("Lighting")
 
 local titanCdEnd = 0
 local reflexCdEnd = 0
+local thorCdEnd = 0
 local reflexActive = false
+local thorActive = false
 local titanActive = false
 local stopActiveTitan = nil
 
@@ -169,6 +173,22 @@ local function applyUI()
                 rs.Text = "Dash"
                 rs.Visible = true
             end
+        elseif s.Name == "skill3" and s:IsA("GuiObject") then
+            rememberUI(s, "Visible")
+            s.Visible = true
+            local base = s:FindFirstChild("Base")
+            local tn = base and base:FindFirstChild("ToolName")
+            local rs = base and base:FindFirstChild("Reuse")
+            if tn then
+                rememberUI(tn, "Text")
+                tn.Text = "Thor's Hammer"
+            end
+            if rs then
+                rememberUI(rs, "Text")
+                rememberUI(rs, "Visible")
+                rs.Text = "Shot"
+                rs.Visible = true
+            end
         elseif s:IsA("GuiObject") then
             rememberUI(s, "Visible")
             s.Visible = false
@@ -211,6 +231,19 @@ local function syncCooldownUI()
             cd2.Size = UDim2.new(1, 0, -rem, 0)
         else
             cd2.Visible = false
+        end
+    end
+    local s3 = hb:FindFirstChild("skill3")
+    local cd3 = s3 and s3:FindFirstChild("Cooldown")
+    if cd3 and cd3:IsA("GuiObject") then
+        rememberUI(cd3, "Visible")
+        rememberUI(cd3, "Size")
+        if THOR_CD > 0 and now < thorCdEnd then
+            local rem = math.clamp((thorCdEnd - now) / THOR_CD, 0, 1)
+            cd3.Visible = true
+            cd3.Size = UDim2.new(1, 0, -rem, 0)
+        else
+            cd3.Visible = false
         end
     end
 end
@@ -491,6 +524,90 @@ local function onFastReflexes()
     end)
 end
 
+local function findEnemyGoalPos(myChar, root)
+    local myTeam = myChar:GetAttribute("Team") or (plr.Team and plr.Team.Name)
+    local oppName = (myTeam == "Home" or myTeam == "A") and "away" or ((myTeam == "Away" or myTeam == "B") and "home" or nil)
+    local bestPos, bestDist = nil, math.huge
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if d:IsA("BasePart") then
+            local nm = d.Name:lower()
+            if nm == "goalbox" or nm == "goal" or nm == "net" or nm == "homegoal" or nm == "awaygoal" then
+                local full = d:GetFullName():lower()
+                if not oppName or full:find(oppName, 1, true) then
+                    local dist = flat(d.Position - root.Position).Magnitude
+                    if dist < bestDist then
+                        bestDist = dist
+                        bestPos = d.Position
+                    end
+                end
+            end
+        end
+    end
+    if bestPos then return bestPos end
+    local a = Vector3.new(243.573, 3.063, -1238.960)
+    local b = Vector3.new(242.037, 3.063, -1960.907)
+    return flat(root.Position - a).Magnitude <= flat(root.Position - b).Magnitude and a or b
+end
+
+local function onThorsHammer()
+    if disabled or thorActive then return end
+    local now = os.clock()
+    if now < thorCdEnd then return end
+    local char = plr.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not char or not root or not hum then return end
+    if not char:FindFirstChild("Ball") then return end
+
+    local goalPos = findEnemyGoalPos(char, root)
+    if flat(root.Position - goalPos).Magnitude > THOR_RANGE then return end
+
+    thorCdEnd = now + THOR_CD
+    thorActive = true
+    local startedAt = now
+    local _, startYaw = root.CFrame:ToOrientation()
+    local lastVolley = 0
+    dbg("Thor's Hammer activated")
+
+    pcall(function()
+        hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        local vel = root.AssemblyLinearVelocity
+        root.AssemblyLinearVelocity = Vector3.new(vel.X, 85, vel.Z)
+    end)
+
+    local conn
+    conn = RunService.Heartbeat:Connect(function()
+        if disabled or not root.Parent then
+            thorActive = false
+            if conn then conn:Disconnect() end
+            return
+        end
+        local elapsed = os.clock() - startedAt
+        if elapsed < 0.72 then
+            local spinAlpha = math.clamp(elapsed / 0.45, 0, 1)
+            root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
+            if elapsed >= 0.30 and (os.clock() - lastVolley) >= 0.06 then
+                lastVolley = os.clock()
+                fireVolley()
+            end
+        else
+            local savedCF = root.CFrame
+            local aim = flat(goalPos - root.Position)
+            local d = aim.Magnitude > 0.1 and aim.Unit or Vector3.new(0, 0, -1)
+            root.CFrame = CFrame.lookAt(goalPos + Vector3.new(0, 2, 0), goalPos + Vector3.new(0, 2, 0) + d)
+            if usePk and usePk.send then
+                pcall(function()
+                    local kv = Vector3.new(d.X, 0.08, d.Z).Unit
+                    usePk.send({ "kick", 100, false, vector.create(kv.X, kv.Y, kv.Z), "basicShot" })
+                end)
+            end
+            root.CFrame = savedCF
+            thorActive = false
+            if conn then conn:Disconnect() end
+        end
+    end)
+end
+
 local function disable()
     if disabled then return end
     disabled = true
@@ -563,6 +680,8 @@ CAS:BindActionAtPriority(ACTION, function(_, state, input)
             onTitanBlock()
         elseif input.KeyCode == Enum.KeyCode.Two then
             onFastReflexes()
+        elseif input.KeyCode == Enum.KeyCode.Three then
+            onThorsHammer()
         end
     end
     return Enum.ContextActionResult.Sink
@@ -576,4 +695,4 @@ CAS:BindActionAtPriority(ACTION .. "Off", function(_, state, input)
     return Enum.ContextActionResult.Pass
 end, false, Enum.ContextActionPriority.High.Value + 100, Enum.KeyCode.F4)
 
-dbg("Murasakibara loaded (1 = Titan Block, 2 = Fast Reflexes, F4 = disable)")
+dbg("Murasakibara loaded (1 = Titan Block, 2 = Fast Reflexes, 3 = Thor's Hammer, F4 = disable)")
