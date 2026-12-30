@@ -452,7 +452,7 @@ local function onTitanBlock()
             stopTitanBlock()
             return
         end
-        if elapsed >= 0.25 and (hum.FloorMaterial ~= Enum.Material.Air or (root.AssemblyLinearVelocity.Y < -10 and root.Position.Y < 5.5)) then
+        if elapsed >= 0.55 and root.AssemblyLinearVelocity.Y <= 0 and hum.FloorMaterial ~= Enum.Material.Air then
             stopTitanBlock()
             return
         end
