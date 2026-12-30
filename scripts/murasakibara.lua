@@ -340,6 +340,8 @@ local function fireVolley(powOverride)
         local pow = math.clamp(powOverride or 55, 1, 127)
         buffer.writei8(buf, 0, pow)
         usePk.send({ "volley", false, buf })
+        local L = getgenv and getgenv().__MuraVolleyLog
+        if L then L[#L + 1] = os.clock() end
     end)
     volleyCleanEnd = os.clock() + 0.6
     clearVolleyStun(plr.Character)
