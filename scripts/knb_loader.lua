@@ -40,7 +40,7 @@ local GH_FILES = {
     { remote = "assets/TRUE%20emperor%20eye.wav", localPath = KUROKO_ASSETS .. "/TRUE emperor eye.wav" },
     { remote = "assets/akashi_banner_v3.jpg", localPath = KUROKO_ASSETS .. "/akashi_banner_v3.jpg" },
     { remote = "assets/nash_banner_v2.jpg", localPath = KUROKO_ASSETS .. "/nash_banner_v2.jpg" },
-    { remote = "assets/murasakibara_banner.jpg", localPath = KUROKO_ASSETS .. "/murasakibara_banner.jpg" },
+    { remote = "assets/murasakibara_banner_v2.jpg", localPath = KUROKO_ASSETS .. "/murasakibara_banner_v2.jpg" },
 }
 
 local function fetchRemote(remotePath)
@@ -114,14 +114,12 @@ local MOVESETS = {
         name = "Murasakibara",
         quote = "Crush them all.",
         remote = "scripts/murasakibara.lua",
-        imageRemote = "assets/murasakibara_banner.jpg",
-        imagePath = KUROKO_ASSETS .. "/murasakibara_banner.jpg",
+        imageRemote = "assets/murasakibara_banner_v2.jpg",
+        imagePath = KUROKO_ASSETS .. "/murasakibara_banner_v2.jpg",
         color = Color3.fromRGB(165, 95, 255),
         bgColor = Color3.fromRGB(100, 40, 185),
         offGlobal = "__MurasakibaraOff",
         layoutOrder = -8,
-        imageScaleY = 1.5,
-        imagePosY = -0.05,
         paths = {
             "Kuroko/scripts/murasakibara.lua",
             "murasakibara.lua",
@@ -396,10 +394,12 @@ local function styleClonedCard(clone, m)
     clone.BackgroundColor3 = m.bgColor
     clone.BackgroundTransparency = 0.45
 
-    -- Strip any embedded LocalScripts so native equip remotes never fire
+    -- Strip any embedded LocalScripts and disable button auto-highlight
     for _, d in ipairs(clone:GetDescendants()) do
         if d:IsA("LocalScript") then
             d:Destroy()
+        elseif d:IsA("GuiButton") then
+            d.AutoButtonColor = false
         end
     end
 
@@ -417,11 +417,6 @@ local function styleClonedCard(clone, m)
     if bgImg and bgImg:IsA("ImageLabel") then
         if customImg then
             bgImg.Image = customImg
-        end
-        if m.imageScaleY or m.imagePosY then
-            clone.ClipsDescendants = true
-            bgImg.Size = UDim2.new(1, 0, m.imageScaleY or 1, 0)
-            bgImg.Position = UDim2.new(0, 0, m.imagePosY or 0, 0)
         end
         bgImg.ScaleType = Enum.ScaleType.Crop
         bgImg.ImageColor3 = m.color
@@ -462,6 +457,7 @@ local function styleClonedCard(clone, m)
 
     if clone:IsA("GuiButton") then
         clone.AutoButtonColor = false
+        clone.Selectable = false
         table.insert(conns, clone.Activated:Connect(onPick))
     end
 
