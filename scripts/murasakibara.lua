@@ -249,6 +249,7 @@ local function syncCooldownUI()
 end
 
 local cfPk = Packets.clientCFrame or Packets.bytenet_clientCFrame
+local fbPk = Packets.findBall or Packets.bytenet_findBall
 local function sendAimPacket(root, aimDir)
     if not cfPk or not cfPk.send or not root then return end
     local upVec = math.abs(aimDir.Y) > 0.98 and Vector3.new(0, 0, 1) or Vector3.yAxis
@@ -427,6 +428,9 @@ local function onTitanBlock()
             local downDir = Vector3.new(fwd.X, -0.9, fwd.Z).Unit
             local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
             local vPow = atPeak and 127 or 55
+            if fbPk and fbPk.send and (root.Position - bPos).Magnitude <= 14 then
+                pcall(function() fbPk.send() end)
+            end
             if cfPk and cfPk.send then
                 local fakeEye = leadPos + Vector3.new(0, 1.5, 0)
                 pcall(function()
