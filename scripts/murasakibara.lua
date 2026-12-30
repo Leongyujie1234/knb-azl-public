@@ -425,7 +425,7 @@ local function onTitanBlock()
 
             local aimFlat = flat(leadPos - root.Position)
             local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(root.CFrame.LookVector).Unit
-            local downDir = Vector3.new(fwd.X, -0.9, fwd.Z).Unit
+            local downDir = Vector3.new(fwd.X, 0.35, fwd.Z).Unit
             local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
             local vPow = atPeak and 127 or 55
             if fbPk and fbPk.send and (root.Position - bPos).Magnitude <= 14 then
@@ -597,6 +597,7 @@ local function onThorsHammer()
         thorActive = false
         if thorStopFn == stopThor then thorStopFn = nil end
         if conn then conn:Disconnect(); conn = nil end
+        pcall(function() if root and root.Parent then root.Anchored = false end end)
     end
     thorStopFn = stopThor
 
@@ -609,6 +610,10 @@ local function onThorsHammer()
         if elapsed >= 0.85 then
             stopThor()
             return
+        end
+        if elapsed >= 0.20 and not root.Anchored then
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.Anchored = true
         end
         local spinAlpha = math.clamp(elapsed / 0.45, 0, 1)
         root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
