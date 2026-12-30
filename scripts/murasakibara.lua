@@ -363,7 +363,7 @@ local function onTitanBlock()
             local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(savedCF.LookVector).Unit
             local yaw = math.atan2(-fwd.X, -fwd.Z)
             local downDir = Vector3.new(fwd.X, -0.9, fwd.Z).Unit
-            root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0)
+            root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.rad(-75), 0, 0)
             sendAimPacket(root, downDir)
             fireVolley()
             root.CFrame = savedCF
@@ -395,8 +395,15 @@ local function disable()
     disabled = true
     titanActive = false
     pcall(function()
-        local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-        if r then r.Anchored = false end
+        local ch = plr.Character
+        local r = ch and ch:FindFirstChild("HumanoidRootPart")
+        local h = ch and ch:FindFirstChildOfClass("Humanoid")
+        if r then
+            r.Anchored = false
+            local _, ry = r.CFrame:ToOrientation()
+            r.CFrame = CFrame.new(r.Position) * CFrame.Angles(0, ry, 0)
+        end
+        if h then h.AutoRotate = true end
     end)
     pcall(function() CAS:UnbindAction(ACTION) end)
     pcall(function() CAS:UnbindAction(ACTION .. "Off") end)
@@ -426,6 +433,14 @@ table.insert(conns, RunService.Heartbeat:Connect(function()
     if disabled then return end
     pcall(applyUI)
     pcall(syncCooldownUI)
+    local char = plr.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if root and hum then
+        hum.AutoRotate = false
+        local _, ry = root.CFrame:ToOrientation()
+        root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, ry, 0) * CFrame.Angles(math.rad(-75), 0, 0)
+    end
     if not titanActive and os.clock() >= titanCdEnd then
         local char = plr.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
