@@ -274,6 +274,38 @@ if origCfSend then
     end)
 end
 
+local ReplicatorClient = nil
+pcall(function() ReplicatorClient = require(RS.Replicator.Client) end)
+local origRepSend = ReplicatorClient and ReplicatorClient._send
+local spoofCF = nil
+local spoofUntil = 0
+if origRepSend then
+    pcall(function()
+        ReplicatorClient._send = function(ent, tickNum, subTick)
+            if not disabled and spoofCF and os.clock() < spoofUntil and ent and ent.player == plr then
+                local r = ReplicatorClient._resolve and ReplicatorClient._resolve(ent) or ent.root
+                if r and r.Parent then
+                    local realCF = r.CFrame
+                    local wasAnch = r.Anchored
+                    if wasAnch and not ent.anchored then r.Anchored = false end
+                    r.CFrame = spoofCF
+                    local ok, res = pcall(origRepSend, ent, tickNum, subTick)
+                    r.CFrame = realCF
+                    if wasAnch and not ent.anchored then r.Anchored = true end
+                    if ok then return res end
+                    return
+                end
+            end
+            return origRepSend(ent, tickNum, subTick)
+        end
+    end)
+    table.insert(restore, function()
+        pcall(function()
+            ReplicatorClient._send = origRepSend
+        end)
+    end)
+end
+
 local function sendAimPacket(root, aimDir, originPos)
     if not cfPk or not root then return end
     local upVec = math.abs(aimDir.Y) > 0.98 and Vector3.new(0, 0, 1) or Vector3.yAxis
@@ -372,23 +404,47 @@ end
 
 local blinkBusy = false
 
-local function blinkExec(root, pos, fn)
-    if blinkBusy or not root or not root.Parent then return end
+local function spoofVolleyAt(char, root, targetPos, aimDir, pow)
+    if disabled or blinkBusy or not char or not root or not root.Parent then return end
     blinkBusy = true
-    local origCf = root.CFrame
-    local origVel = root.AssemblyLinearVelocity
-    fn()
-    root.CFrame = CFrame.new(pos) * origCf.Rotation
-    fn()
-    fn()
-    task.spawn(function()
+    char:SetAttribute("cantgetball", true)
+
+    local aimFlat = flat(aimDir)
+    local yaw = aimFlat.Magnitude > 0.05 and math.atan2(-aimFlat.X, -aimFlat.Z) or select(2, root.CFrame:ToOrientation())
+    spoofCF = CFrame.new(targetPos) * CFrame.Angles(0, yaw, 0)
+    spoofUntil = os.clock() + 0.09
+    sendAimPacket(root, aimDir, targetPos)
+
+    task.wait(0.025)
+    if not disabled and root.Parent then
+        local bPos, bVel = getServerBall()
+        local curTarget = bPos and (bPos + (bVel or Vector3.zero) * 0.04) or targetPos
+        spoofCF = CFrame.new(curTarget) * CFrame.Angles(0, yaw, 0)
+        spoofUntil = os.clock() + 0.07
+        sendAimPacket(root, aimDir, curTarget)
+        fireVolley(pow)
+        fireVolley(pow)
+        fireVolley(pow)
+
         RunService.Heartbeat:Wait()
-        if root and root.Parent then
-            root.CFrame = origCf
-            root.AssemblyLinearVelocity = origVel
+        if not disabled and root.Parent then
+            local bPos2, bVel2 = getServerBall()
+            local curTarget2 = bPos2 and (bPos2 + (bVel2 or Vector3.zero) * 0.04) or curTarget
+            spoofCF = CFrame.new(curTarget2) * CFrame.Angles(0, yaw, 0)
+            spoofUntil = os.clock() + 0.05
+            sendAimPacket(root, aimDir, curTarget2)
+            fireVolley(pow)
+            fireVolley(pow)
+            fireVolley(pow)
         end
-        blinkBusy = false
-    end)
+    end
+
+    spoofCF = nil
+    spoofUntil = 0
+    if char and char.Parent and not thorActive then
+        char:SetAttribute("cantgetball", false)
+    end
+    blinkBusy = false
 end
 
 local function getLooseBallVel(bPart)
@@ -512,7 +568,7 @@ local function onTitanBlock()
                 fireVolley(vPow)
                 fireVolley(vPow)
             else
-                blinkExec(root, leadPos, function() fireVolley(vPow) end)
+                task.spawn(spoofVolleyAt, char, root, leadPos, airDir, vPow)
             end
         end
     end
@@ -696,11 +752,18 @@ local function onThorsHammer()
     end)
 
     local conn
+    local hoverBV = nil
     local function stopThor()
         if not thorActive then return end
         thorActive = false
         if thorStopFn == stopThor then thorStopFn = nil end
         if conn then conn:Disconnect(); conn = nil end
+        if hoverBV and hoverBV.Parent then
+            pcall(function() hoverBV:Destroy() end)
+        end
+        hoverBV = nil
+        spoofCF = nil
+        spoofUntil = 0
         pcall(function() RunService:UnbindFromRenderStep(THOR_AIM) end)
         pcall(function() RunService:UnbindFromRenderStep(THOR_CAM) end)
         if cam and oldCamType then
@@ -730,7 +793,6 @@ local function onThorsHammer()
 
         if elapsed >= 0.95 then
             if conn then conn:Disconnect(); conn = nil end
-            local savedCF = root.CFrame
             local toGoal = flat(goalPos - root.Position)
             local gd = toGoal.Magnitude > 0.1 and toGoal.Unit or flat(root.CFrame.LookVector).Unit
             local goalDir = Vector3.new(gd.X, 0.08, gd.Z).Unit
@@ -738,7 +800,9 @@ local function onThorsHammer()
             local goalYaw = math.atan2(-gd.X, -gd.Z)
             aimOverrideDir = goalDir
             aimOverrideUntil = nowT + 0.30
-            root.CFrame = CFrame.new(blinkPos) * CFrame.Angles(0, goalYaw, 0)
+            spoofCF = CFrame.new(blinkPos) * CFrame.Angles(0, goalYaw, 0)
+            spoofUntil = nowT + 0.06
+            task.wait(0.025)
             sendAimPacket(root, goalDir, blinkPos)
             for _ = 1, 6 do
                 fireVolley(105)
@@ -748,10 +812,8 @@ local function onThorsHammer()
                     usePk.send({ "kick", 100, false, vector.create(goalDir.X, goalDir.Y, goalDir.Z), "basicShot" })
                 end)
             end
-            RunService.Heartbeat:Wait()
-            if root and root.Parent then
-                root.CFrame = savedCF
-            end
+            spoofCF = nil
+            spoofUntil = 0
             stopThor()
             return
         end
@@ -761,14 +823,25 @@ local function onThorsHammer()
         local spinDir = Vector3.new(-math.sin(curYaw), 0.05, -math.cos(curYaw)).Unit
 
         if elapsed >= 0.14 or bPos ~= nil then
-            if not root.Anchored then
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.Anchored = true
+            if not hoverBV or not hoverBV.Parent then
+                local bv = Instance.new("BodyVelocity")
+                bv.Name = "ThorHoverBV"
+                bv.MaxForce = Vector3.new(1e5, 1e6, 1e5)
+                bv.Velocity = Vector3.zero
+                bv.Parent = root
+                hoverBV = bv
             end
+            if root.Anchored then root.Anchored = false end
+            root.AssemblyLinearVelocity = Vector3.zero
             local targetRootPos = bPos
                 and Vector3.new(bPos.X, math.max(bPos.Y - 1.8, hoverY - 2), bPos.Z)
                 or Vector3.new(hoverX, hoverY, hoverZ)
             root.CFrame = CFrame.new(targetRootPos) * CFrame.Angles(0, curYaw, 0)
+        end
+
+        if bPos then
+            spoofCF = CFrame.new(bPos) * CFrame.Angles(0, curYaw, 0)
+            spoofUntil = nowT + 0.08
         end
 
         if bPos and (nowT - lastBurst) >= 0.06 then
@@ -815,6 +888,8 @@ local function disable()
     aimOverrideDir = nil
     aimOverrideCamCF = nil
     aimOverrideUntil = 0
+    spoofCF = nil
+    spoofUntil = 0
     if thorRangePart and thorRangePart.Parent then
         pcall(function() thorRangePart:Destroy() end)
         thorRangePart = nil
@@ -824,6 +899,8 @@ local function disable()
         local r = ch and ch:FindFirstChild("HumanoidRootPart")
         local h = ch and ch:FindFirstChildOfClass("Humanoid")
         if r then
+            local bv = r:FindFirstChild("ThorHoverBV")
+            if bv then bv:Destroy() end
             r.Anchored = false
             local _, ry = r.CFrame:ToOrientation()
             r.CFrame = CFrame.new(r.Position) * CFrame.Angles(0, ry, 0)
