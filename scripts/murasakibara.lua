@@ -44,10 +44,10 @@ end
 
 local TITAN_BLOCK_CD = 0
 local TITAN_DURATION = 1.05
-local TITAN_RADIUS = 32
-local TITAN_MAX_HEIGHT = 65
+local TITAN_RADIUS = 38
+local TITAN_MAX_HEIGHT = 80
 local TITAN_JUMP_POWER = 105
-local TITAN_MAX_VOLLEYS = 3
+local TITAN_MAX_VOLLEYS = 8
 local TITAN_AUTO_MIN_HEIGHT = 8
 local TITAN_AUTO_MIN_SPEED = 18
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
@@ -337,7 +337,9 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.08 then
+        if not bVel or bVel.Magnitude < 12 then return end
+
+        if volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.05 then
             volleyCooldownUntil = t
             volleyCount += 1
             volleyWatchVel = bVel
