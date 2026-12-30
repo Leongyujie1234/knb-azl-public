@@ -355,24 +355,12 @@ local function fireVolley(powOverride)
     end
 end
 
--- CFBall.velocity can read ~0 during scripted shot flight, so derive velocity from position deltas too.
-local sbLastPos, sbLastT, sbDerived = nil, 0, Vector3.zero
 local function getServerBall()
     local cfb = RS:FindFirstChild("CFBall")
     if cfb and cfb:IsA("CFrameValue") then
         local vv = cfb:FindFirstChild("velocity")
         local vel = (vv and vv:IsA("Vector3Value")) and vv.Value or Vector3.zero
-        local pos = cfb.Value.Position
-        local now = os.clock()
-        if sbLastPos and (now - sbLastT) > 0.004 then
-            local dt = now - sbLastT
-            if dt < 0.25 then sbDerived = (pos - sbLastPos) / dt else sbDerived = Vector3.zero end
-            sbLastPos, sbLastT = pos, now
-        elseif not sbLastPos then
-            sbLastPos, sbLastT = pos, now
-        end
-        if sbDerived.Magnitude > vel.Magnitude then vel = sbDerived end
-        return pos, vel, true
+        return cfb.Value.Position, vel, true
     end
     for _, ch in ipairs(workspace.Terrain:GetChildren()) do
         if ch.Name == "Ball" and ch:IsA("BasePart") then
