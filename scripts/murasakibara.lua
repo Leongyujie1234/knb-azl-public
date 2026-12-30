@@ -54,6 +54,7 @@ local REFLEX_CD = 4
 local REFLEX_DIST = 26
 local REFLEX_DURATION = 0.32
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
+local SHIDOU_RUN_ANIM = "rbxassetid://95359966795185"
 
 local Lighting = game:GetService("Lighting")
 
@@ -457,6 +458,21 @@ local function onFastReflexes()
     local startedAt = now
     local wasAnchored = root.Anchored
     root.Anchored = false
+    pcall(function()
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local anim = hum and (hum:FindFirstChildOfClass("Animator") or hum)
+        if anim then
+            local a = Instance.new("Animation")
+            a.AnimationId = SHIDOU_RUN_ANIM
+            local tr = anim:LoadAnimation(a)
+            tr.Priority = Enum.AnimationPriority.Action4
+            tr:Play(0.05, 1, 1.35)
+            task.delay(REFLEX_DURATION, function()
+                pcall(function() tr:Stop(0.1) end)
+                pcall(function() a:Destroy() end)
+            end)
+        end
+    end)
     dbg("Fast Reflexes activated")
 
     local conn
