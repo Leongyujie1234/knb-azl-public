@@ -455,7 +455,11 @@ dbg("Murasakibara loaded (1 = Titan Block, F4 = disable)")
 task.spawn(function()
     while not disabled do
         if not titanActive then
-            onTitanBlock()
+            local char = plr.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.FloorMaterial ~= Enum.Material.Air then
+                onTitanBlock()
+            end
         end
         task.wait(0.05)
     end
