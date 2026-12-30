@@ -367,6 +367,7 @@ local function onTitanBlock()
             fireVolley()
             root.CFrame = savedCF
             blocked = true
+            titanCdEnd = os.clock() + 1.0
             stopTitanBlock()
         end
     end
