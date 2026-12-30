@@ -215,7 +215,6 @@ local function clearVolleyStun(char)
     local hum = char:FindFirstChildOfClass("Humanoid")
     if hum then
         hum.PlatformStand = false
-        hum.AutoRotate = true
         if hum.WalkSpeed < 16 then
             hum.WalkSpeed = 30
         end
@@ -439,7 +438,8 @@ table.insert(conns, RunService.Heartbeat:Connect(function()
     if root and hum then
         hum.AutoRotate = false
         local _, ry = root.CFrame:ToOrientation()
-        root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, ry, 0) * CFrame.Angles(math.rad(-75), 0, 0)
+        local fwd = Vector3.new(-math.sin(ry), 0, -math.cos(ry))
+        root.CFrame = CFrame.lookAt(root.Position, root.Position + fwd + Vector3.new(0, -3.7, 0))
     end
     if not titanActive and os.clock() >= titanCdEnd then
         local char = plr.Character
