@@ -586,27 +586,13 @@ local function onThorsHammer()
         if elapsed < 0.72 then
             local spinAlpha = math.clamp(elapsed / 0.45, 0, 1)
             root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
-            if elapsed < 0.45 and usePk and usePk.send and (os.clock() - lastFlick) >= 0.10 then
+            if (os.clock() - lastFlick) >= 0.04 then
                 lastFlick = os.clock()
                 pcall(function()
                     usePk.send({ "kick", 22, false, vector.create(0, 1, 0), "basicShot" })
                 end)
-            elseif elapsed >= 0.45 and (os.clock() - lastVolley) >= 0.06 then
-                lastVolley = os.clock()
-                fireVolley(127)
             end
         else
-            local savedCF = root.CFrame
-            local aim = flat(goalPos - root.Position)
-            local d = aim.Magnitude > 0.1 and aim.Unit or Vector3.new(0, 0, -1)
-            root.CFrame = CFrame.lookAt(goalPos + Vector3.new(0, 2, 0), goalPos + Vector3.new(0, 2, 0) + d)
-            if usePk and usePk.send then
-                pcall(function()
-                    local kv = Vector3.new(d.X, 0.08, d.Z).Unit
-                    usePk.send({ "kick", 100, false, vector.create(kv.X, kv.Y, kv.Z), "basicShot" })
-                end)
-            end
-            root.CFrame = savedCF
             thorActive = false
             if conn then conn:Disconnect() end
         end
