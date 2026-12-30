@@ -47,9 +47,10 @@ local CFG = {
         {  0.760, 0.4131 },
         {  0.920, 0.4124 },
     },
-    LineColor = Color3.fromRGB(255, 140, 0),
-    SecondaryColor = Color3.fromRGB(255, 220, 90),
-    LandingMarkerColor = Color3.fromRGB(255, 180, 40),
+    BrickColor = Color3.fromRGB(25, 55, 165),
+    LineColor = Color3.fromRGB(25, 55, 165),
+    SecondaryColor = Color3.fromRGB(25, 55, 165),
+    LandingMarkerColor = Color3.fromRGB(25, 55, 165),
     GoalColor = Color3.fromRGB(0, 255, 90),
     TopBinColor = Color3.fromRGB(255, 215, 0),
 }
@@ -65,12 +66,12 @@ local STEP_DT = 1 / 240
 local EXACT_DECAY = math.exp(-CFG.DragK * STEP_DT)
 
 local GOAL_FALLBACK_A = {
-    cf = CFrame.new(-536.442, 8.624, 1719.926),
-    half = Vector3.new(30, 8, 5),
+    cf = CFrame.new(-536.44, 8.62, 1719.93),
+    half = Vector3.new(22.90, 7.52, 11.72),
 }
 local GOAL_FALLBACK_B = {
-    cf = CFrame.new(-536.657, 8.299, 827.583),
-    half = Vector3.new(30, 8, 5),
+    cf = CFrame.new(-536.66, 8.30, 827.58),
+    half = Vector3.new(22.75, 8.03, 11.57),
 }
 
 local v3_new = Vector3.new
@@ -97,8 +98,7 @@ model.Name = "YukimiyaPacifistLine"
 model.Parent = Workspace.CurrentCamera or Workspace
 
 for i = 1, MAX_POINTS do
-    local t = (i - 1) / (MAX_POINTS - 1)
-    baseColors[i] = CFG.LineColor:Lerp(CFG.SecondaryColor, t)
+    baseColors[i] = CFG.BrickColor
     local p = Instance.new("Part")
     p.Name = "Trace_" .. i
     p.Anchored = true
@@ -107,7 +107,7 @@ for i = 1, MAX_POINTS do
     p.CanTouch = false
     p.CastShadow = false
     p.Material = Enum.Material.Neon
-    p.Color = baseColors[i]
+    p.Color = CFG.BrickColor
     p.Transparency = 1
     p.Size = v3_new(LINE_THICKNESS, LINE_THICKNESS, 1)
     p.CFrame = HIDDEN_CF
@@ -284,9 +284,9 @@ local function applyColorState(state)
         landingMarker.Color = col
     else
         for i = 1, MAX_POINTS do
-            partPool[i].Color = baseColors[i]
+            partPool[i].Color = CFG.BrickColor
         end
-        landingMarker.Color = CFG.LandingMarkerColor
+        landingMarker.Color = CFG.BrickColor
     end
 end
 
