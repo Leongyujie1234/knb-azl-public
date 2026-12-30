@@ -456,14 +456,6 @@ local function styleClonedCard(clone, m)
         local now = tick()
         if now - lastClick < 0.25 then return end
         lastClick = now
-        if clone:IsA("GuiObject") then
-            clone.BackgroundTransparency = 0.15
-            task.delay(0.12, function()
-                if clone and clone.Parent then
-                    clone.BackgroundTransparency = (activeId == m.id) and 0.30 or 0.45
-                end
-            end)
-        end
         playUISound("click", "rbxassetid://95595806327667")
         toggleMoveset(m)
     end
