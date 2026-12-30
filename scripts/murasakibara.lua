@@ -213,7 +213,7 @@ local function fireVolley()
     if not usePk or not usePk.send then return end
     pcall(function()
         local buf = buffer.create(1)
-        local pow = 120
+        local pow = 127
         buffer.writei8(buf, 0, pow)
         usePk.send({ "volley", false, buf })
     end)
@@ -378,6 +378,10 @@ local function disable()
     if disabled then return end
     disabled = true
     titanActive = false
+    pcall(function()
+        local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if r then r.Anchored = false end
+    end)
     pcall(function() CAS:UnbindAction(ACTION) end)
     pcall(function() CAS:UnbindAction(ACTION .. "Off") end)
     for _, c in ipairs(conns) do
