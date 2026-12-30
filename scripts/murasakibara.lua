@@ -15,6 +15,22 @@ local restore = {}
 
 local Packets = require(RS:WaitForChild("packets"))
 local usePk = Packets.use or Packets.bytenet_use
+local origUseSend = usePk and usePk.send
+if origUseSend then
+    pcall(function()
+        usePk.send = function(payload, ...)
+            if not disabled and type(payload) == "table" and payload[1] == "Tspecialer" then
+                return
+            end
+            return origUseSend(payload, ...)
+        end
+    end)
+    table.insert(restore, function()
+        pcall(function()
+            usePk.send = origUseSend
+        end)
+    end)
+end
 
 local DEBUG = true
 local function dbg(...)
@@ -415,7 +431,8 @@ CAS:BindActionAtPriority(ACTION, function(_, state, input)
         onTitanBlock()
     end
     return Enum.ContextActionResult.Sink
-end, false, Enum.ContextActionPriority.High.Value + 100, Enum.KeyCode.One)
+end, false, Enum.ContextActionPriority.High.Value + 100,
+    Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.G, Enum.KeyCode.T)
 
 CAS:BindActionAtPriority(ACTION .. "Off", function(_, state, input)
     if state == Enum.UserInputState.Begin and input.KeyCode == Enum.KeyCode.F4 then
