@@ -315,7 +315,9 @@ local function clearVolleyStun(char)
             end
         end
     end
-    char:SetAttribute("cantgetball", false)
+    if not thorActive and not blinkBusy then
+        char:SetAttribute("cantgetball", false)
+    end
     char:SetAttribute("disableRotate", false)
     local pc = char:FindFirstChild("PlayerControl")
     if pc and pc:IsA("BoolValue") and not pc.Value then
@@ -352,12 +354,29 @@ local function fireVolley(powOverride)
     end
 end
 
+local function getServerBall()
+    local cfb = RS:FindFirstChild("CFBall")
+    if cfb and cfb:IsA("CFrameValue") then
+        local vv = cfb:FindFirstChild("velocity")
+        local vel = (vv and vv:IsA("Vector3Value")) and vv.Value or Vector3.zero
+        return cfb.Value.Position, vel, true
+    end
+    for _, ch in ipairs(workspace.Terrain:GetChildren()) do
+        if ch.Name == "Ball" and ch:IsA("BasePart") then
+            local ok, v = pcall(function() return ch.AssemblyLinearVelocity end)
+            return ch.Position, (ok and typeof(v) == "Vector3") and v or Vector3.zero, false
+        end
+    end
+    return nil, nil, false
+end
+
 local blinkBusy = false
 local blinkCleanupFn = nil
 
 local function replicatedBlinkVolley(char, root, hum, targetPos, aimDir, pow)
     if disabled or blinkBusy or not char or not root or not root.Parent then return end
     blinkBusy = true
+    char:SetAttribute("cantgetball", true)
 
     local saveRootCF = root.CFrame
     local origVel = root.AssemblyLinearVelocity
@@ -452,24 +471,19 @@ local function replicatedBlinkVolley(char, root, hum, targetPos, aimDir, pow)
         end
         if blinkCleanupFn == cleanupBlink then blinkCleanupFn = nil end
         blinkBusy = false
+        if char and char.Parent and not thorActive then
+            char:SetAttribute("cantgetball", false)
+        end
     end
     blinkCleanupFn = cleanupBlink
 
     local ok, err = pcall(function()
         local holdEnd = os.clock() + holdTime
         while not disabled and root.Parent and os.clock() < holdEnd do
-            local b = nil
-            for _, ch in ipairs(workspace.Terrain:GetChildren()) do
-                if ch.Name == "Ball" and ch:IsA("BasePart") then
-                    b = ch
-                    break
-                end
-            end
+            local bPos, bVel = getServerBall()
             local curTarget = targetPos
-            if b then
-                local bv = nil
-                pcall(function() bv = b.AssemblyLinearVelocity end)
-                curTarget = b.Position + (bv or Vector3.zero) * 0.04
+            if bPos then
+                curTarget = bPos + (bVel or Vector3.zero) * 0.04
             end
             root.CFrame = CFrame.new(curTarget) * CFrame.Angles(0, yaw, 0)
             root.AssemblyLinearVelocity = Vector3.zero
@@ -551,7 +565,7 @@ local function onTitanBlock()
     end)
     dbg("Titan Block activated")
 
-    local hbConn, terrainConn, fxConn
+    local hbConn, terrainConn, cfConn, fxConn
     local function suppressBlindFX(inst)
         if not titanActive then return end
         if inst:IsA("ColorCorrectionEffect") or inst:IsA("BloomEffect") or inst:IsA("BlurEffect") or inst:IsA("SunRaysEffect") then
@@ -571,17 +585,17 @@ local function onTitanBlock()
         if stopActiveTitan == stopTitanBlock then stopActiveTitan = nil end
         if hbConn then hbConn:Disconnect(); hbConn = nil end
         if terrainConn then terrainConn:Disconnect(); terrainConn = nil end
+        if cfConn then cfConn:Disconnect(); cfConn = nil end
         if fxConn then fxConn:Disconnect(); fxConn = nil end
     end
     stopActiveTitan = stopTitanBlock
 
-    local function tryBlockBall(bPart)
+    local function tryBlockBall()
         if disabled or not titanActive or blocked or not root.Parent then return end
-        if not bPart or not bPart.Parent then return end
-        if char:GetAttribute("cantgetball") or char:GetAttribute("InMarble") then return end
+        if (char:GetAttribute("cantgetball") and not blinkBusy) or char:GetAttribute("InMarble") then return end
 
-        local bPos = bPart.Position
-        local bVel = getLooseBallVel(bPart)
+        local bPos, bVel = getServerBall()
+        if not bPos then return end
         local t = os.clock()
         local horizDist = flat(bPos - root.Position).Magnitude
 
@@ -613,10 +627,17 @@ local function onTitanBlock()
         end
     end
 
+    cfConn = RS.ChildAdded:Connect(function(ch)
+        if ch.Name == "CFBall" and titanActive and not disabled then
+            volleyCooldownUntil = 0
+            tryBlockBall()
+        end
+    end)
+
     terrainConn = workspace.Terrain.ChildAdded:Connect(function(ch)
         if ch.Name == "Ball" and ch:IsA("BasePart") and titanActive and not disabled then
             volleyCooldownUntil = 0
-            tryBlockBall(ch)
+            tryBlockBall()
         end
     end)
 
@@ -631,9 +652,7 @@ local function onTitanBlock()
             stopTitanBlock()
             return
         end
-        for _, bPart in ipairs(findLooseBalls()) do
-            tryBlockBall(bPart)
-        end
+        tryBlockBall()
     end)
 end
 
@@ -783,6 +802,7 @@ local function onThorsHammer()
         if usePk and usePk.send then
             usePk.send({ "kick", 22, false, vector.create(0, 1, 0), "basicShot" })
         end
+        char:SetAttribute("cantgetball", true)
     end)
 
     local conn
@@ -800,6 +820,11 @@ local function onThorsHammer()
         aimOverrideDir = nil
         aimOverrideCamCF = nil
         aimOverrideUntil = 0
+        pcall(function()
+            if char and char.Parent and not blinkBusy then
+                char:SetAttribute("cantgetball", false)
+            end
+        end)
         pcall(function() if root and root.Parent then root.Anchored = false end end)
     end
     thorStopFn = stopThor
@@ -811,8 +836,7 @@ local function onThorsHammer()
         end
         local nowT = os.clock()
         local elapsed = nowT - startedAt
-        local b = findLooseBalls()[1]
-        local bVel = b and getLooseBallVel(b) or nil
+        local bPos, bVel = getServerBall()
 
         if elapsed >= 1.25 then
             local toGoal = flat(goalPos - root.Position)
@@ -820,7 +844,7 @@ local function onThorsHammer()
             local goalDir = Vector3.new(gd.X, 0.18, gd.Z).Unit
             aimOverrideDir = goalDir
             aimOverrideUntil = nowT + 0.30
-            sendAimPacket(root, goalDir, b and (b.Position - Vector3.new(0, 1.5, 0)) or root.Position)
+            sendAimPacket(root, goalDir, bPos and (bPos - Vector3.new(0, 1.5, 0)) or root.Position)
             for _ = 1, 6 do
                 fireVolley(105)
             end
@@ -828,25 +852,25 @@ local function onThorsHammer()
             return
         end
 
-        if elapsed >= 0.16 or b ~= nil then
+        if elapsed >= 0.14 or bPos ~= nil then
             if not root.Anchored then
                 root.AssemblyLinearVelocity = Vector3.zero
                 root.Anchored = true
             end
             local spinAlpha = (elapsed / 0.45) % 1
-            local targetRootPos = b
-                and Vector3.new(b.Position.X, math.max(b.Position.Y - 2.2, hoverY - 2), b.Position.Z)
+            local targetRootPos = bPos
+                and Vector3.new(bPos.X, math.max(bPos.Y - 1.8, hoverY - 2), bPos.Z)
                 or Vector3.new(hoverX, hoverY, hoverZ)
             root.CFrame = CFrame.new(targetRootPos) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
         end
 
-        if b and (nowT - lastBurst) >= 0.07 then
-            if b.Position.Y <= hoverY + 3.5 or (bVel and bVel.Y <= 12) then
+        if bPos and (nowT - lastBurst) >= 0.06 then
+            if bPos.Y <= hoverY + 4 or (bVel and bVel.Y <= 15) then
                 lastBurst = nowT
-                local upAim = Vector3.new((hoverX - b.Position.X) * 0.18, 1, (hoverZ - b.Position.Z) * 0.18).Unit
+                local upAim = Vector3.new((hoverX - bPos.X) * 0.2, 1, (hoverZ - bPos.Z) * 0.2).Unit
                 aimOverrideDir = upAim
                 aimOverrideUntil = nowT + 0.30
-                sendAimPacket(root, upAim, b.Position - Vector3.new(0, 1.5, 0))
+                sendAimPacket(root, upAim, bPos - Vector3.new(0, 1.5, 0))
                 for _ = 1, 4 do
                     fireVolley(12)
                 end
@@ -904,6 +928,7 @@ local function disable()
             local _, ry = r.CFrame:ToOrientation()
             r.CFrame = CFrame.new(r.Position) * CFrame.Angles(0, ry, 0)
         end
+        if ch then ch:SetAttribute("cantgetball", false) end
         if h then h.AutoRotate = true end
     end)
     pcall(function() CAS:UnbindAction(ACTION) end)
@@ -945,14 +970,12 @@ table.insert(conns, RunService.Heartbeat:Connect(function()
         local char = plr.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         if root and not char:GetAttribute("cantgetball") and not char:GetAttribute("InMarble") then
-            for _, bPart in ipairs(findLooseBalls()) do
-                local bPos = bPart.Position
+            local bPos, bVel = getServerBall()
+            if bPos then
                 local dy = bPos.Y - root.Position.Y
                 if dy >= TITAN_AUTO_MIN_HEIGHT and dy <= TITAN_MAX_HEIGHT and flat(bPos - root.Position).Magnitude <= TITAN_RADIUS then
-                    local bVel = getLooseBallVel(bPart)
                     if bVel and bVel.Magnitude >= TITAN_AUTO_MIN_SPEED then
                         onTitanBlock()
-                        break
                     end
                 end
             end
