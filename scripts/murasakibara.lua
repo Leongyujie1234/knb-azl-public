@@ -274,7 +274,8 @@ local function onTitanBlock()
         if hum.FloorMaterial ~= Enum.Material.Air then
             root.CFrame = root.CFrame + Vector3.new(0, 12, 0)
         end
-        root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.Anchored = true
     end)
     pcall(function()
         local anim = hum:FindFirstChildOfClass("Animator") or hum
@@ -308,6 +309,7 @@ local function onTitanBlock()
         if not titanActive then return end
         titanActive = false
         if stopActiveTitan == stopTitanBlock then stopActiveTitan = nil end
+        pcall(function() if root and root.Parent then root.Anchored = false end end)
         if hbConn then hbConn:Disconnect(); hbConn = nil end
         if terrainConn then terrainConn:Disconnect(); terrainConn = nil end
         if fxConn then fxConn:Disconnect(); fxConn = nil end
@@ -365,7 +367,7 @@ local function onTitanBlock()
             stopTitanBlock()
             return
         end
-        root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
+        root.AssemblyLinearVelocity = Vector3.zero
         for _, bPart in ipairs(findLooseBalls()) do
             tryBlockBall(bPart)
         end
