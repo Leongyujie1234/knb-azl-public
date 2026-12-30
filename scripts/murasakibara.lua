@@ -427,15 +427,25 @@ local function onTitanBlock()
             local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(savedCF.LookVector).Unit
             local yaw = math.atan2(-fwd.X, -fwd.Z)
             local downDir = Vector3.new(fwd.X, -0.9, fwd.Z).Unit
-            root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.rad(-75), 0, 0)
             local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
             local vPow = atPeak and 127 or 55
-            sendAimPacket(root, downDir)
-            fireVolley(vPow)
-            root.CFrame = savedCF
             blocked = true
             titanCdEnd = os.clock() + 0.5
-            stopTitanBlock()
+            task.spawn(function()
+                if not root.Parent then return end
+                local prevAnchored = root.Anchored
+                root.Anchored = true
+                root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0)
+                task.wait(0.06)
+                sendAimPacket(root, downDir)
+                fireVolley(vPow)
+                task.wait(0.04)
+                if root.Parent then
+                    root.CFrame = savedCF
+                    root.Anchored = prevAnchored
+                end
+                stopTitanBlock()
+            end)
         end
     end
 
