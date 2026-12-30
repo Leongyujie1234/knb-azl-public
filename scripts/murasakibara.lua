@@ -51,7 +51,7 @@ local TITAN_MAX_VOLLEYS = 2
 local TITAN_AUTO_MIN_HEIGHT = 8
 local TITAN_AUTO_MIN_SPEED = 18
 local REFLEX_CD = 4
-local REFLEX_DIST = 26
+local REFLEX_DIST = 42
 local REFLEX_DURATION = 0.32
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
 local SHIDOU_RUN_ANIM = "rbxassetid://95359966795185"
@@ -466,7 +466,7 @@ local function onFastReflexes()
             a.AnimationId = SHIDOU_RUN_ANIM
             local tr = anim:LoadAnimation(a)
             tr.Priority = Enum.AnimationPriority.Action4
-            tr:Play(0.05, 1, 1.35)
+            tr:Play(0.05, 1, 0.75)
             task.delay(REFLEX_DURATION, function()
                 pcall(function() tr:Stop(0.1) end)
                 pcall(function() a:Destroy() end)
