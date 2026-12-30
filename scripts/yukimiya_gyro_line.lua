@@ -1,4 +1,4 @@
--- Always-on Yukimiya normal Gyro Shot + Sword Screw variant lineup predictor (exact EvoHub physics).
+-- Always-on Yukimiya Gyro Shot Sword Screw (cyan) drop lineup predictor (exact EvoHub physics).
 -- F4 = disable & clean up. Re-executing auto-cleans the previous instance.
 
 if getgenv and getgenv().__YukiGyroLineOff then
@@ -24,7 +24,6 @@ local CFG = {
     SpawnForward = 1.8,
     SpawnRight = 0.9029,
     MaxTime = 2.6,
-    TailCut = 0.20,
     Box = { Side = 130, Depth = 108, Gravity = 1.94 },
     ElevTable = {
         { -0.850, 0.1405 },
@@ -53,19 +52,13 @@ local CFG = {
         {  0.925, 0.6827 },
         {  0.940, 0.6930 },
     },
-    BrickColor = Color3.fromRGB(25, 55, 165),
-    GoalColor = Color3.fromRGB(0, 255, 90),
-    TopBinColor = Color3.fromRGB(255, 215, 0),
     ScrewMissColor = Color3.fromRGB(0, 235, 255),
     ScrewGoalColor = Color3.fromRGB(0, 255, 110),
     ScrewBounceColor = Color3.fromRGB(255, 60, 220),
 }
 
-local MAX_POINTS = 50
 local MAX_SCREW_POINTS = 101
 local LINE_THICKNESS = 0.20
-local LINE_TRANSPARENCY = 0.20
-local LANDING_SIZE = Vector3.new(2.3, 0.15, 2.3)
 local HIDDEN_CF = CFrame.new(0, -500, 0)
 local LANDING_ROT = CFrame.Angles(0, 0, math.rad(90))
 local GROUND_LEVEL = 0.85
@@ -92,54 +85,16 @@ local m_exp = math.exp
 
 local disabled = false
 local conns = {}
-local pointsBuf = table.create(MAX_POINTS)
-local partPool = table.create(MAX_POINTS)
-local partTrans = table.create(MAX_POINTS, 1)
 local screwPoints = table.create(MAX_SCREW_POINTS)
 local screwPool = table.create(MAX_SCREW_POINTS - 1)
 local screwTrans = table.create(MAX_SCREW_POINTS - 1, 1)
-local visibleSegCount = 0
 local screwVisibleCount = 0
 local screwMarkersVisible = false
 local screwLastColor = nil
-local landingVisible = false
-local lastColorState = ""
 
 local model = Instance.new("Model")
 model.Name = "YukimiyaGyroLine"
 model.Parent = Workspace.CurrentCamera or Workspace
-
-for i = 1, MAX_POINTS do
-    local p = Instance.new("Part")
-    p.Name = "Trace_" .. i
-    p.Anchored = true
-    p.CanCollide = false
-    p.CanQuery = false
-    p.CanTouch = false
-    p.CastShadow = false
-    p.Material = Enum.Material.Neon
-    p.Color = CFG.BrickColor
-    p.Transparency = 1
-    p.Size = v3_new(LINE_THICKNESS, LINE_THICKNESS, 1)
-    p.CFrame = HIDDEN_CF
-    p.Parent = model
-    partPool[i] = p
-end
-
-local landingMarker = Instance.new("Part")
-landingMarker.Name = "LandingMarker"
-landingMarker.Anchored = true
-landingMarker.CanCollide = false
-landingMarker.CanQuery = false
-landingMarker.CanTouch = false
-landingMarker.CastShadow = false
-landingMarker.Material = Enum.Material.Neon
-landingMarker.Shape = Enum.PartType.Cylinder
-landingMarker.Color = CFG.BrickColor
-landingMarker.Size = LANDING_SIZE
-landingMarker.Transparency = 1
-landingMarker.CFrame = HIDDEN_CF
-landingMarker.Parent = model
 
 for i = 1, MAX_SCREW_POINTS - 1 do
     local p = Instance.new("Part")
@@ -344,17 +299,6 @@ local function findGoalHit(buf, pointsCount, myTeam)
     return nil, nil, false
 end
 
-local function applyColorState(state)
-    if state == lastColorState then return end
-    lastColorState = state
-    local col = (state == "topbin") and CFG.TopBinColor
-        or ((state == "goal") and CFG.GoalColor or CFG.BrickColor)
-    for i = 1, MAX_POINTS do
-        partPool[i].Color = col
-    end
-    landingMarker.Color = col
-end
-
 local function hideScrew()
     for i = 1, screwVisibleCount do
         if screwTrans[i] ~= 1 then
@@ -373,24 +317,6 @@ local function hideScrew()
         screwBeacon.Transparency = 1
         screwBeacon.CFrame = HIDDEN_CF
         screwMarkersVisible = false
-    end
-end
-
-local function hideAll()
-    hideScrew()
-    for i = 1, visibleSegCount do
-        if partTrans[i] ~= 1 then
-            local part = partPool[i]
-            part.Transparency = 1
-            part.CFrame = HIDDEN_CF
-            partTrans[i] = 1
-        end
-    end
-    visibleSegCount = 0
-    if landingVisible then
-        landingMarker.Transparency = 1
-        landingMarker.CFrame = HIDDEN_CF
-        landingVisible = false
     end
 end
 
@@ -467,13 +393,11 @@ local function renderScrewLine(startPos, vx1, vz1, myTeam)
         return
     end
     local isGoal = false
-    if myTeam then
-        local hitIdx, hitPos = findGoalHit(screwPoints, ptsCount, myTeam)
-        if hitIdx and hitPos then
-            isGoal = true
-            screwPoints[hitIdx + 1] = hitPos
-            ptsCount = hitIdx + 1
-        end
+    local hitIdx, hitPos = findGoalHit(screwPoints, ptsCount, myTeam)
+    if hitIdx and hitPos then
+        isGoal = true
+        screwPoints[hitIdx + 1] = hitPos
+        ptsCount = hitIdx + 1
     end
     local col = isGoal and CFG.ScrewGoalColor or CFG.ScrewMissColor
     if screwLastColor ~= col then
@@ -551,26 +475,17 @@ local function simulateGyro(startPos, dir, hrpPos, myTeam, dropDelay)
 
     local px, py, pz = startPos.X, startPos.Y, startPos.Z
     local vx, vy, vz = vel.X, vel.Y, vel.Z
-    local pointsCount = 1
-    pointsBuf[1] = startPos
 
     local curTime = 0
     local bounceLimit = 5
     local isCurve = true
     local hasBarrier = barrierPart ~= nil
-    local totalSteps = math.max(1, math.ceil(CFG.MaxTime / STEP_DT))
-    local recordStride = math.max(1, math.ceil(totalSteps / (MAX_POINTS - 1)))
-    local stepIdx = 0
-
-    local dropPos, dropVx, dropVz = nil, nil, nil
-    local dropCaptured = false
 
     while curTime < CFG.MaxTime do
         local rem = CFG.MaxTime - curTime
         local dt = rem < STEP_DT and rem or STEP_DT
         if dt <= 0 then break end
         curTime = curTime + dt
-        stepIdx = stepIdx + 1
 
         local dec = (dt == STEP_DT) and EXACT_DECAY or m_exp(-CFG.DragK * dt)
         vx = vx * dec
@@ -628,25 +543,17 @@ local function simulateGyro(startPos, dir, hrpPos, myTeam, dropDelay)
 
         vx, vy, vz = hvx, hvy, hvz
 
-        if not dropCaptured and curTime >= dropDelay then
-            dropCaptured = true
-            dropPos = v3_new(px, py, pz)
-            dropVx = vx
-            dropVz = vz
+        if curTime >= dropDelay then
+            return v3_new(px, py, pz), vx, vz
         end
 
         local velMagSq = vx * vx + vy * vy + vz * vz
-        local stopped = (velMagSq < 0.01 and py < 1.85)
-        if (stepIdx % recordStride == 0) or curTime >= CFG.MaxTime or stopped then
-            pointsCount = pointsCount + 1
-            pointsBuf[pointsCount] = v3_new(px, py, pz)
-        end
-        if pointsCount >= MAX_POINTS or stopped then
+        if velMagSq < 0.01 and py < 1.85 then
             break
         end
     end
 
-    return pointsCount, dropPos, dropVx, dropVz
+    return nil, nil, nil
 end
 
 local function update()
@@ -654,7 +561,7 @@ local function update()
     local char = plr.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not hrp then
-        hideAll()
+        hideScrew()
         return
     end
 
@@ -673,82 +580,12 @@ local function update()
     local dir = resolveDirection(hrp)
     local startPos = getOrigin(hrp, dir)
     local dropDelay = _G._EvoYukiDropDelay or 0.55
-    local pointsCount, dropPos, dropVx, dropVz = simulateGyro(startPos, dir, hrp.Position, myTeam, dropDelay)
+    local dropPos, dropVx, dropVz = simulateGyro(startPos, dir, hrp.Position, myTeam, dropDelay)
 
     if dropPos and dropPos.Y >= 14.5 then
         renderScrewLine(dropPos, dropVx, dropVz, myTeam)
     else
         hideScrew()
-    end
-
-    if pointsCount < 2 then
-        hideAll()
-        return
-    end
-
-    local hitIdx, hitPos, isTopBin = findGoalHit(pointsBuf, pointsCount, myTeam)
-    if hitIdx and hitPos then
-        pointsBuf[hitIdx + 1] = hitPos
-        pointsCount = hitIdx + 1
-        applyColorState(isTopBin and "topbin" or "goal")
-    else
-        applyColorState("normal")
-        local tailCut = CFG.TailCut
-        local totalDist = 0
-        for i = 1, pointsCount - 1 do
-            totalDist = totalDist + (pointsBuf[i + 1] - pointsBuf[i]).Magnitude
-        end
-        local maxDist = totalDist * (1 - tailCut)
-        local acc = 0
-        for i = 1, pointsCount - 1 do
-            local p1, p2 = pointsBuf[i], pointsBuf[i + 1]
-            local segLen = (p2 - p1).Magnitude
-            if acc + segLen >= maxDist then
-                local frac = segLen > 0.001 and ((maxDist - acc) / segLen) or 0
-                pointsBuf[i + 1] = p1:Lerp(p2, frac)
-                pointsCount = i + 1
-                break
-            end
-            acc = acc + segLen
-        end
-    end
-
-    local segCount = pointsCount - 1
-    for i = 1, segCount do
-        local p1, p2 = pointsBuf[i], pointsBuf[i + 1]
-        local dx, dy, dz = p2.X - p1.X, p2.Y - p1.Y, p2.Z - p1.Z
-        local dist = m_sqrt(dx * dx + dy * dy + dz * dz)
-        local part = partPool[i]
-        if dist > 0.02 then
-            part.Size = v3_new(LINE_THICKNESS, LINE_THICKNESS, dist)
-            part.CFrame = cf_lookAt((p1 + p2) * 0.5, p2)
-            if partTrans[i] ~= LINE_TRANSPARENCY then
-                part.Transparency = LINE_TRANSPARENCY
-                partTrans[i] = LINE_TRANSPARENCY
-            end
-        elseif partTrans[i] ~= 1 then
-            part.Transparency = 1
-            partTrans[i] = 1
-        end
-    end
-
-    for i = segCount + 1, visibleSegCount do
-        if partTrans[i] ~= 1 then
-            local part = partPool[i]
-            part.Transparency = 1
-            part.CFrame = HIDDEN_CF
-            partTrans[i] = 1
-        end
-    end
-    visibleSegCount = segCount
-
-    local endPos = pointsBuf[pointsCount]
-    if endPos then
-        landingMarker.CFrame = cf_new(endPos.X, math.max(0.95, endPos.Y), endPos.Z) * LANDING_ROT
-        if not landingVisible then
-            landingMarker.Transparency = 0.2
-            landingVisible = true
-        end
     end
 end
 
