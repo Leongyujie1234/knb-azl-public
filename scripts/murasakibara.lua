@@ -44,7 +44,7 @@ end
 
 local TITAN_BLOCK_CD = 0
 local TITAN_DURATION = 1.5
-local TITAN_RADIUS = 60
+local TITAN_RADIUS = 95
 local TITAN_MAX_HEIGHT = 120
 local TITAN_JUMP_POWER = 105
 local TITAN_MAX_VOLLEYS = 2
@@ -336,7 +336,7 @@ local function onTitanBlock()
         end
 
         local vertDist = math.abs(bPos.Y - root.Position.Y)
-        local leadPos = bPos + (bVel or Vector3.zero) * 0.05
+        local leadPos = bPos + (bVel or Vector3.zero) * 0.02
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
