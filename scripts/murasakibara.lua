@@ -584,6 +584,9 @@ local function onThorsHammer()
     pcall(function()
         local vel = root.AssemblyLinearVelocity
         root.AssemblyLinearVelocity = Vector3.new(vel.X, 85, vel.Z)
+        if usePk and usePk.send then
+            usePk.send({ "kick", 18, false, vector.create(0, 1, 0), "basicShot" })
+        end
     end)
 
     local conn
