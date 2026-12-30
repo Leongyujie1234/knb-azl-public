@@ -432,9 +432,10 @@ local function onTitanBlock()
             local vPow = atPeak and 127 or 55
             sendAimPacket(root, downDir)
             fireVolley(vPow)
-            fireVolley(vPow)
             root.CFrame = savedCF
-            volleyCooldownUntil = t + 0.12
+            blocked = true
+            titanCdEnd = os.clock() + 0.5
+            stopTitanBlock()
         end
     end
 
