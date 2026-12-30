@@ -366,6 +366,8 @@ local function onTitanBlock()
             sendAimPacket(root, downDir)
             fireVolley()
             root.CFrame = savedCF
+            blocked = true
+            stopTitanBlock()
         end
     end
 
