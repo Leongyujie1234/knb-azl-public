@@ -27,10 +27,13 @@ local function flat(v)
 end
 
 local TITAN_BLOCK_CD = 6
-local TITAN_DURATION = 0.85
+local TITAN_DURATION = 1.05
 local TITAN_RADIUS = 32
-local TITAN_MAX_HEIGHT = 55
-local TITAN_JUMP_POWER = 68
+local TITAN_MAX_HEIGHT = 65
+local TITAN_JUMP_POWER = 105
+local TITAN_MAX_VOLLEYS = 10
+local TITAN_AUTO_MIN_HEIGHT = 8
+local TITAN_AUTO_MIN_SPEED = 18
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
 
 local Lighting = game:GetService("Lighting")
@@ -242,6 +245,7 @@ local function onTitanBlock()
     titanActive = true
     local startedAt = now
     local volleyCooldownUntil = 0
+    local volleyCount = 0
     local volleyWatchVel = nil
     local volleyWatchUntil = 0
     local blocked = false
@@ -311,8 +315,9 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if (t - volleyCooldownUntil) >= 0.02 then
+        if volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.02 then
             volleyCooldownUntil = t
+            volleyCount += 1
             volleyWatchVel = bVel
             volleyWatchUntil = t + 0.25
 
@@ -322,8 +327,6 @@ local function onTitanBlock()
                 root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
             end
 
-            fireVolley()
-            fireVolley()
             fireVolley()
         end
     end
@@ -378,6 +381,23 @@ table.insert(conns, RunService.Heartbeat:Connect(function()
     if disabled then return end
     pcall(applyUI)
     pcall(syncCooldownUI)
+    if not titanActive and os.clock() >= titanCdEnd then
+        local char = plr.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if root and not char:GetAttribute("cantgetball") and not char:GetAttribute("InMarble") then
+            for _, bPart in ipairs(findLooseBalls()) do
+                local bPos = bPart.Position
+                local dy = bPos.Y - root.Position.Y
+                if dy >= TITAN_AUTO_MIN_HEIGHT and dy <= TITAN_MAX_HEIGHT and flat(bPos - root.Position).Magnitude <= TITAN_RADIUS then
+                    local bVel = getLooseBallVel(bPart)
+                    if bVel and bVel.Magnitude >= TITAN_AUTO_MIN_SPEED then
+                        onTitanBlock()
+                        break
+                    end
+                end
+            end
+        end
+    end
 end))
 table.insert(conns, plr.CharacterAdded:Connect(function()
     task.wait(0.25)
