@@ -271,6 +271,9 @@ local function onTitanBlock()
     local blocked = false
 
     pcall(function()
+        if hum.FloorMaterial ~= Enum.Material.Air then
+            root.CFrame = root.CFrame + Vector3.new(0, 12, 0)
+        end
         root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
     end)
     pcall(function()
