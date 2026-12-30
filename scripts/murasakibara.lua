@@ -271,9 +271,7 @@ local function onTitanBlock()
     local blocked = false
 
     pcall(function()
-        hum:ChangeState(Enum.HumanoidStateType.Jumping)
-        local vel = root.AssemblyLinearVelocity
-        root.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(vel.Y, TITAN_JUMP_POWER), vel.Z)
+        root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
     end)
     pcall(function()
         local anim = hum:FindFirstChildOfClass("Animator") or hum
@@ -343,7 +341,7 @@ local function onTitanBlock()
         local closestDist = bVel and (bPos + bVel * tClosest - root.Position).Magnitude or horizDist
         local inInterceptWindow = (horizDist <= 18) or (tClosest <= 0.14 and closestDist <= 22)
 
-        if (t - startedAt) >= 0.20 and inInterceptWindow and volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.03 then
+        if inInterceptWindow and volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.03 then
             volleyCooldownUntil = t
             volleyCount += 1
             volleyWatchVel = bVel
@@ -371,9 +369,7 @@ local function onTitanBlock()
             stopTitanBlock()
             return
         end
-        if (nowT - startedAt) >= 0.20 and (nowT - startedAt) <= 0.75 then
-            root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
-        end
+        root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
         for _, bPart in ipairs(findLooseBalls()) do
             tryBlockBall(bPart)
         end
@@ -455,11 +451,7 @@ dbg("Murasakibara loaded (1 = Titan Block, F4 = disable)")
 task.spawn(function()
     while not disabled do
         if not titanActive then
-            local char = plr.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if hum and hum.FloorMaterial ~= Enum.Material.Air then
-                onTitanBlock()
-            end
+            onTitanBlock()
         end
         task.wait(0.05)
     end
