@@ -54,7 +54,7 @@ local REFLEX_CD = 4
 local REFLEX_DIST = 42
 local REFLEX_DURATION = 0.32
 local THOR_CD = 8
-local THOR_RANGE = 110
+local THOR_RANGE = 220
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
 local SHIDOU_RUN_ANIM = "rbxassetid://95359966795185"
 
@@ -518,7 +518,7 @@ local function onFastReflexes()
         local d = flat(tPos - root.Position)
         d = d.Magnitude > 0.1 and d.Unit or dir
         local prog = math.clamp((os.clock() - startedAt) / runDur, 0, 1)
-        local spd = 42 + (95 - 42) * ((1 - prog) ^ 2)
+        local spd = 65 + (145 - 65) * ((1 - prog) ^ 2)
         root.AssemblyLinearVelocity = Vector3.new(d.X * spd, root.AssemblyLinearVelocity.Y, d.Z * spd)
         root.CFrame = CFrame.lookAt(root.Position, root.Position + d)
     end)
@@ -557,10 +557,11 @@ local function onThorsHammer()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     if not char or not root or not hum then return end
-    if not char:FindFirstChild("Ball") then return end
+    if not char:FindFirstChild("Ball") then dbg("Thor's Hammer: no ball"); return end
 
     local goalPos = findEnemyGoalPos(char, root)
-    if flat(root.Position - goalPos).Magnitude > THOR_RANGE then return end
+    local gDist = flat(root.Position - goalPos).Magnitude
+    if gDist > THOR_RANGE then dbg("Thor's Hammer: too far from goal", math.floor(gDist)); return end
 
     thorCdEnd = now + THOR_CD
     thorActive = true
