@@ -629,27 +629,6 @@ local function updateThorRangeVisual(char, root)
     end
 end
 
-local titanRangePart = nil
-local function updateTitanRangeVisual(root)
-    if disabled or not root then return end
-    if not titanRangePart or not titanRangePart.Parent then
-        local p = Instance.new("Part")
-        p.Name = "TitanBlockRange"
-        p.Shape = Enum.PartType.Cylinder
-        p.Anchored = true
-        p.CanCollide = false
-        p.CanQuery = false
-        p.CanTouch = false
-        p.Material = Enum.Material.Neon
-        p.Color = Color3.fromRGB(120, 180, 255)
-        p.Transparency = 0.88
-        p.Size = Vector3.new(0.25, TITAN_RADIUS * 2, TITAN_RADIUS * 2)
-        p.Parent = workspace
-        titanRangePart = p
-    end
-    titanRangePart.CFrame = CFrame.new(root.Position.X, math.max(root.Position.Y - 2.5, 0.35), root.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
-end
-
 local function disable()
     if disabled then return end
     disabled = true
@@ -657,10 +636,6 @@ local function disable()
     if thorRangePart and thorRangePart.Parent then
         pcall(function() thorRangePart:Destroy() end)
         thorRangePart = nil
-    end
-    if titanRangePart and titanRangePart.Parent then
-        pcall(function() titanRangePart:Destroy() end)
-        titanRangePart = nil
     end
     pcall(function()
         local ch = plr.Character
@@ -706,7 +681,6 @@ table.insert(conns, RunService.Heartbeat:Connect(function()
         local r = ch and ch:FindFirstChild("HumanoidRootPart")
         if ch and r then
             updateThorRangeVisual(ch, r)
-            updateTitanRangeVisual(r)
         end
     end)
     if not titanActive and not thorActive and os.clock() >= titanCdEnd then
