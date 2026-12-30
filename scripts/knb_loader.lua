@@ -63,8 +63,9 @@ local function syncFromGitHub(forceOverride)
     if not (writefile and isfile) then return end
     local force = (forceOverride == true) or (getgenv and getgenv().KNB_FORCE_SYNC == true)
     for _, f in ipairs(GH_FILES) do
+        local isScript = f.remote:sub(1, 8) == "scripts/"
         local okE, ex = pcall(isfile, f.localPath)
-        if force or not (okE and ex) then
+        if force or isScript or not (okE and ex) then
             local body = fetchRemote(f.remote)
             if body then
                 pcall(writefile, f.localPath, body)

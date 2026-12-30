@@ -143,22 +143,21 @@ local function applyUI()
     end
 end
 
-local function startCooldownUI(slot, duration)
-    if duration <= 0 then return end
+local function syncCooldownUI()
     local hb = hotbar()
-    local s = hb and hb:FindFirstChild("skill" .. tostring(slot))
-    local base = s and s:FindFirstChild("Base")
-    local cd = base and base:FindFirstChild("Cooldown")
+    local s1 = hb and hb:FindFirstChild("skill1")
+    local cd = s1 and s1:FindFirstChild("Cooldown")
     if not cd or not cd:IsA("GuiObject") then return end
-    cd.Visible = true
-    cd.Size = UDim2.new(1, 0, 1, 0)
-    local tw = TweenService:Create(cd, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
-        Size = UDim2.new(1, 0, 0, 0),
-    })
-    tw:Play()
-    tw.Completed:Once(function()
-        if cd.Parent then cd.Visible = false end
-    end)
+    rememberUI(cd, "Visible")
+    rememberUI(cd, "Size")
+    local now = os.clock()
+    if TITAN_BLOCK_CD > 0 and now < titanCdEnd then
+        local rem = math.clamp((titanCdEnd - now) / TITAN_BLOCK_CD, 0, 1)
+        cd.Visible = true
+        cd.Size = UDim2.new(1, 0, -rem, 0)
+    else
+        cd.Visible = false
+    end
 end
 
 local volleyCleanEnd = 0
@@ -241,7 +240,6 @@ local function onTitanBlock()
 
     titanCdEnd = now + TITAN_BLOCK_CD
     titanActive = true
-    pcall(startCooldownUI, 1, TITAN_BLOCK_CD)
     local startedAt = now
     local volleyCooldownUntil = 0
     local volleyWatchVel = nil
@@ -376,6 +374,11 @@ end
 if getgenv then getgenv().__MurasakibaraOff = disable end
 
 applyUI()
+table.insert(conns, RunService.Heartbeat:Connect(function()
+    if disabled then return end
+    pcall(applyUI)
+    pcall(syncCooldownUI)
+end))
 table.insert(conns, plr.CharacterAdded:Connect(function()
     task.wait(0.25)
     if not disabled then applyUI() end
