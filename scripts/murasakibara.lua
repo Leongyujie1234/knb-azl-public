@@ -274,9 +274,7 @@ local function onTitanBlock()
         if hum.FloorMaterial ~= Enum.Material.Air then
             root.CFrame = root.CFrame + Vector3.new(0, 12, 0)
         end
-        if (nowT - startedAt) <= 0.85 then
-            root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
-        end
+        root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
     end)
     pcall(function()
         local anim = hum:FindFirstChildOfClass("Animator") or hum
@@ -340,13 +338,7 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        local speedSq = bVel and bVel:Dot(bVel) or 0
-        local relPos = bPos - root.Position
-        local tClosest = speedSq > 1 and math.clamp(-relPos:Dot(bVel) / speedSq, 0, 0.35) or 0
-        local closestDist = bVel and (bPos + bVel * tClosest - root.Position).Magnitude or horizDist
-        local inInterceptWindow = (horizDist <= 18) or (tClosest <= 0.14 and closestDist <= 22)
-
-        if inInterceptWindow and volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.03 then
+        if volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.03 then
             volleyCooldownUntil = t
             volleyCount += 1
             volleyWatchVel = bVel
@@ -374,9 +366,7 @@ local function onTitanBlock()
             stopTitanBlock()
             return
         end
-        if (nowT - startedAt) <= 0.85 then
-            root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
-        end
+        root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
         for _, bPart in ipairs(findLooseBalls()) do
             tryBlockBall(bPart)
         end
