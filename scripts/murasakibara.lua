@@ -425,3 +425,10 @@ CAS:BindActionAtPriority(ACTION .. "Off", function(_, state, input)
 end, false, Enum.ContextActionPriority.High.Value + 100, Enum.KeyCode.F4)
 
 dbg("Murasakibara loaded (1 = Titan Block, F4 = disable)")
+
+task.spawn(function()
+    while not disabled do
+        onTitanBlock()
+        task.wait(0.2)
+    end
+end)
