@@ -317,11 +317,9 @@ local function onTitanBlock()
     local blocked = false
 
     pcall(function()
-        if hum.FloorMaterial ~= Enum.Material.Air then
-            root.CFrame = root.CFrame + Vector3.new(0, 12, 0)
-        end
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.Anchored = true
+        hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        local vel = root.AssemblyLinearVelocity
+        root.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(vel.Y, TITAN_JUMP_POWER), vel.Z)
     end)
     pcall(function()
         local anim = hum:FindFirstChildOfClass("Animator") or hum
@@ -418,7 +416,6 @@ local function onTitanBlock()
             stopTitanBlock()
             return
         end
-        root.AssemblyLinearVelocity = Vector3.zero
         for _, bPart in ipairs(findLooseBalls()) do
             tryBlockBall(bPart)
         end
@@ -446,6 +443,7 @@ local function onFastReflexes()
     local char = plr.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not char or not root then return end
+    if char:FindFirstChild("Ball") then return end
 
     local targetPos = findBallCarrierPos(char)
     local dir = targetPos and flat(targetPos - root.Position) or flat(root.CFrame.LookVector)
@@ -522,15 +520,6 @@ table.insert(conns, RunService.Heartbeat:Connect(function()
     if disabled then return end
     pcall(applyUI)
     pcall(syncCooldownUI)
-    local char = plr.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if root and hum then
-        hum.AutoRotate = false
-        local _, ry = root.CFrame:ToOrientation()
-        local fwd = Vector3.new(-math.sin(ry), 0, -math.cos(ry))
-        root.CFrame = CFrame.lookAt(root.Position, root.Position + fwd + Vector3.new(0, -3.7, 0))
-    end
     if not titanActive and os.clock() >= titanCdEnd then
         local char = plr.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -573,13 +562,4 @@ CAS:BindActionAtPriority(ACTION .. "Off", function(_, state, input)
     return Enum.ContextActionResult.Pass
 end, false, Enum.ContextActionPriority.High.Value + 100, Enum.KeyCode.F4)
 
-dbg("Murasakibara loaded (1 = Titan Block, F4 = disable)")
-
-task.spawn(function()
-    while not disabled do
-        if not titanActive then
-            onTitanBlock()
-        end
-        task.wait(0.05)
-    end
-end)
+dbg("Murasakibara loaded (1 = Titan Block, 2 = Fast Reflexes, F4 = disable)")
