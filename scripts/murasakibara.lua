@@ -483,7 +483,10 @@ local function onFastReflexes()
             return
         end
         local tPos = findBallCarrierPos(char) or (root.Position + dir * 20)
-        hum:MoveTo(tPos)
+        local d = flat(tPos - root.Position)
+        d = d.Magnitude > 0.1 and d.Unit or dir
+        root.AssemblyLinearVelocity = Vector3.new(d.X * 52, root.AssemblyLinearVelocity.Y, d.Z * 52)
+        root.CFrame = CFrame.lookAt(root.Position, root.Position + d)
     end)
 end
 
