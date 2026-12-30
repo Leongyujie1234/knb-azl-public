@@ -57,6 +57,7 @@ local THOR_CD = 8
 local THOR_RANGE = 220
 local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
 local SHIDOU_RUN_ANIM = "rbxassetid://95359966795185"
+local INVIS_ANIM_ID = "rbxassetid://106978014114973"
 
 local Lighting = game:GetService("Lighting")
 
@@ -250,16 +251,55 @@ end
 
 local cfPk = Packets.clientCFrame or Packets.bytenet_clientCFrame
 local fbPk = Packets.findBall or Packets.bytenet_findBall
-local function sendAimPacket(root, aimDir)
-    if not cfPk or not cfPk.send or not root then return end
-    local upVec = math.abs(aimDir.Y) > 0.98 and Vector3.new(0, 0, 1) or Vector3.yAxis
-    local camCf = CFrame.lookAt(root.Position + Vector3.new(0, 1.5, 0), root.Position + Vector3.new(0, 1.5, 0) + aimDir, upVec)
+local origCfSend = cfPk and cfPk.send
+local aimOverrideDir = nil
+local aimOverrideCamCF = nil
+local aimOverrideUntil = 0
+if origCfSend then
     pcall(function()
-        cfPk.send({
-            adjustedDirection = aimDir,
-            camCFrame = camCf,
-        })
+        cfPk.send = function(payload, ...)
+            if not disabled and aimOverrideDir and aimOverrideCamCF and os.clock() < aimOverrideUntil then
+                return origCfSend({
+                    adjustedDirection = aimOverrideDir,
+                    camCFrame = aimOverrideCamCF,
+                }, ...)
+            end
+            return origCfSend(payload, ...)
+        end
     end)
+    table.insert(restore, function()
+        pcall(function()
+            cfPk.send = origCfSend
+        end)
+    end)
+end
+
+local function sendAimPacket(root, aimDir, originPos)
+    if not cfPk or not root then return end
+    local upVec = math.abs(aimDir.Y) > 0.98 and Vector3.new(0, 0, 1) or Vector3.yAxis
+    local eye = (originPos or root.Position) + Vector3.new(0, 1.5, 0)
+    local camCf = CFrame.lookAt(eye, eye + aimDir, upVec)
+    aimOverrideDir = aimDir
+    aimOverrideCamCF = camCf
+    aimOverrideUntil = math.max(aimOverrideUntil, os.clock() + 0.25)
+    local sender = origCfSend or cfPk.send
+    if sender then
+        pcall(function()
+            sender({
+                adjustedDirection = aimDir,
+                camCFrame = camCf,
+            })
+        end)
+    end
+    local st = root.Parent and root.Parent:FindFirstChild("state")
+    if st then
+        local cVal = st:FindFirstChild("camCF")
+        local hVal = st:FindFirstChild("hrpCF")
+        local aVal = st:FindFirstChild("adjustedDirection")
+        if cVal and cVal:IsA("CFrameValue") then cVal.Value = camCf end
+        if hVal and hVal:IsA("CFrameValue") then hVal.Value = root.CFrame end
+        if aVal and aVal:IsA("Vector3Value") then aVal.Value = aimDir end
+    end
 end
 
 local volleyCleanEnd = 0
@@ -312,37 +352,145 @@ local function fireVolley(powOverride)
     end
 end
 
-local desyncRestoreCF = nil
-local desyncRoot = nil
-table.insert(conns, RunService.RenderStepped:Connect(function()
-    if desyncRestoreCF and desyncRoot and desyncRoot.Parent then
-        desyncRoot.CFrame = desyncRestoreCF
-    end
-    desyncRestoreCF = nil
-    desyncRoot = nil
-end))
+local blinkBusy = false
+local blinkCleanupFn = nil
 
-local function desyncVolleyAt(root, targetPos, dir, pow, useFindBall)
-    if not root or not root.Parent then return end
-    local realCF = desyncRestoreCF or root.CFrame
-    desyncRestoreCF = realCF
-    desyncRoot = root
-    local aimFlat = flat(dir)
-    local yaw = aimFlat.Magnitude > 0.05 and math.atan2(-aimFlat.X, -aimFlat.Z) or select(2, realCF:ToOrientation())
-    root.CFrame = CFrame.new(targetPos) * CFrame.Angles(0, yaw, 0)
-    if cfPk and cfPk.send then
-        local fakeEye = targetPos + Vector3.new(0, 1.5, 0)
-        pcall(function()
-            cfPk.send({
-                adjustedDirection = dir,
-                camCFrame = CFrame.lookAt(fakeEye, fakeEye + dir),
-            })
+local function replicatedBlinkVolley(char, root, hum, targetPos, aimDir, pow)
+    if disabled or blinkBusy or not char or not root or not root.Parent then return end
+    blinkBusy = true
+
+    local saveRootCF = root.CFrame
+    local origVel = root.AssemblyLinearVelocity
+    local cam = workspace.CurrentCamera
+    local saveCamCF = cam and cam.CFrame
+    local oldCamType = cam and cam.CameraType
+    local aimFlat = flat(aimDir)
+    local yaw = aimFlat.Magnitude > 0.05 and math.atan2(-aimFlat.X, -aimFlat.Z) or select(2, saveRootCF:ToOrientation())
+
+    local ping = 0
+    pcall(function() ping = plr:GetNetworkPing() end)
+    local holdTime = math.clamp(ping + 0.06, 0.06, 0.14)
+
+    local savedTrans = {}
+    local savedHl = {}
+    for _, d in ipairs(char:GetDescendants()) do
+        if d:IsA("BasePart") then
+            savedTrans[d] = d.LocalTransparencyModifier
+            d.LocalTransparencyModifier = 1
+        elseif d:IsA("Highlight") then
+            savedHl[d] = d.Enabled
+            d.Enabled = false
+        elseif d:IsA("SelectionBox") then
+            savedHl[d] = d.Visible
+            d.Visible = false
+        end
+    end
+
+    local invisTrack = nil
+    pcall(function()
+        local an = hum and (hum:FindFirstChildOfClass("Animator") or hum)
+        if an then
+            local a = Instance.new("Animation")
+            a.AnimationId = INVIS_ANIM_ID
+            local tr = an:LoadAnimation(a)
+            tr.Priority = Enum.AnimationPriority.Action4
+            tr.Looped = true
+            tr:Play(0)
+            tr.TimePosition = 0
+            tr:AdjustSpeed(0)
+            invisTrack = tr
+        end
+    end)
+
+    local AIM_SET = "MuraAimSet"
+    local CAM_LOCK = "MuraCamLock"
+    pcall(function() RunService:UnbindFromRenderStep(AIM_SET) end)
+    pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
+    aimOverrideDir = aimDir
+    aimOverrideUntil = os.clock() + holdTime + 0.30
+    sendAimPacket(root, aimDir, targetPos)
+    if cam and saveCamCF then
+        cam.CameraType = Enum.CameraType.Scriptable
+        RunService:BindToRenderStep(AIM_SET, Enum.RenderPriority.Camera.Value - 1, function()
+            if cam and aimOverrideCamCF then cam.CFrame = aimOverrideCamCF end
+            if root.Parent and aimOverrideDir then
+                sendAimPacket(root, aimOverrideDir, root.Position)
+            end
+        end)
+        RunService:BindToRenderStep(CAM_LOCK, Enum.RenderPriority.Last.Value, function()
+            if cam and saveCamCF then cam.CFrame = saveCamCF end
         end)
     end
-    if useFindBall and fbPk and fbPk.send then
-        pcall(function() fbPk.send() end)
+
+    local cleaned = false
+    local function cleanupBlink()
+        if cleaned then return end
+        cleaned = true
+        pcall(function() RunService:UnbindFromRenderStep(AIM_SET) end)
+        pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
+        if cam and oldCamType then
+            cam.CameraType = oldCamType
+            if saveCamCF then cam.CFrame = saveCamCF end
+        end
+        if root and root.Parent then
+            root.CFrame = saveRootCF
+            root.AssemblyLinearVelocity = origVel
+        end
+        if invisTrack then
+            pcall(function()
+                invisTrack:Stop(0)
+                invisTrack:Destroy()
+            end)
+        end
+        for d, v in pairs(savedTrans) do
+            if d and d.Parent then d.LocalTransparencyModifier = v end
+        end
+        for d, v in pairs(savedHl) do
+            if d and d.Parent then
+                if d:IsA("Highlight") then d.Enabled = v else d.Visible = v end
+            end
+        end
+        if blinkCleanupFn == cleanupBlink then blinkCleanupFn = nil end
+        blinkBusy = false
     end
-    fireVolley(pow)
+    blinkCleanupFn = cleanupBlink
+
+    local ok, err = pcall(function()
+        local holdEnd = os.clock() + holdTime
+        while not disabled and root.Parent and os.clock() < holdEnd do
+            local b = nil
+            for _, ch in ipairs(workspace.Terrain:GetChildren()) do
+                if ch.Name == "Ball" and ch:IsA("BasePart") then
+                    b = ch
+                    break
+                end
+            end
+            local curTarget = targetPos
+            if b then
+                local bv = nil
+                pcall(function() bv = b.AssemblyLinearVelocity end)
+                curTarget = b.Position + (bv or Vector3.zero) * 0.04
+            end
+            root.CFrame = CFrame.new(curTarget) * CFrame.Angles(0, yaw, 0)
+            root.AssemblyLinearVelocity = Vector3.zero
+            sendAimPacket(root, aimDir, curTarget)
+            RunService.Heartbeat:Wait()
+        end
+
+        if disabled or not root.Parent then return end
+        sendAimPacket(root, aimDir, root.Position)
+        for _ = 1, 6 do
+            fireVolley(pow)
+        end
+        RunService.Heartbeat:Wait()
+        if disabled or not root.Parent then return end
+        sendAimPacket(root, aimDir, root.Position)
+        for _ = 1, 6 do
+            fireVolley(pow)
+        end
+    end)
+    if not ok then dbg("replicatedBlinkVolley err:", err) end
+    cleanupBlink()
 end
 
 local function getLooseBallVel(bPart)
@@ -451,18 +599,17 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if (t - volleyCooldownUntil) >= 0.08 then
+        if not blinkBusy and (t - volleyCooldownUntil) >= 0.18 then
             volleyCooldownUntil = t
             volleyWatchVel = bVel
-            volleyWatchUntil = t + 0.25
+            volleyWatchUntil = t + 0.35
 
             local aimFlat = flat(leadPos - root.Position)
             local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(root.CFrame.LookVector).Unit
             local airDir = Vector3.new(fwd.X, 0.35, fwd.Z).Unit
             local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
             local vPow = atPeak and 127 or 55
-            desyncVolleyAt(root, leadPos, airDir, vPow, true)
-            volleyCooldownUntil = t + 0.08
+            task.spawn(replicatedBlinkVolley, char, root, hum, leadPos, airDir, vPow)
         end
     end
 
@@ -599,14 +746,42 @@ local function onThorsHammer()
     thorActive = true
     local startedAt = now
     local _, startYaw = root.CFrame:ToOrientation()
-    local lastFlick = 0
+    local hoverX = root.Position.X
+    local hoverZ = root.Position.Z
+    local hoverY = root.Position.Y + 14
+    local lastBurst = 0
     dbg("Thor's Hammer activated")
+
+    local cam = workspace.CurrentCamera
+    local saveCamCF = cam and cam.CFrame
+    local oldCamType = cam and cam.CameraType
+    local THOR_AIM = "ThorAimSet"
+    local THOR_CAM = "ThorCamLock"
+    pcall(function() RunService:UnbindFromRenderStep(THOR_AIM) end)
+    pcall(function() RunService:UnbindFromRenderStep(THOR_CAM) end)
+
+    aimOverrideDir = Vector3.new(0, 1, 0)
+    aimOverrideUntil = now + 1.6
+    sendAimPacket(root, Vector3.new(0, 1, 0))
+
+    if cam and saveCamCF then
+        cam.CameraType = Enum.CameraType.Scriptable
+        RunService:BindToRenderStep(THOR_AIM, Enum.RenderPriority.Camera.Value - 1, function()
+            if cam and aimOverrideCamCF then cam.CFrame = aimOverrideCamCF end
+            if root.Parent and aimOverrideDir then
+                sendAimPacket(root, aimOverrideDir, root.Position)
+            end
+        end)
+        RunService:BindToRenderStep(THOR_CAM, Enum.RenderPriority.Last.Value, function()
+            if cam and saveCamCF then cam.CFrame = saveCamCF end
+        end)
+    end
 
     pcall(function()
         local vel = root.AssemblyLinearVelocity
-        root.AssemblyLinearVelocity = Vector3.new(vel.X, 85, vel.Z)
+        root.AssemblyLinearVelocity = Vector3.new(vel.X, 78, vel.Z)
         if usePk and usePk.send then
-            usePk.send({ "kick", 14, false, vector.create(0, 1, 0), "basicShot" })
+            usePk.send({ "kick", 22, false, vector.create(0, 1, 0), "basicShot" })
         end
     end)
 
@@ -616,6 +791,15 @@ local function onThorsHammer()
         thorActive = false
         if thorStopFn == stopThor then thorStopFn = nil end
         if conn then conn:Disconnect(); conn = nil end
+        pcall(function() RunService:UnbindFromRenderStep(THOR_AIM) end)
+        pcall(function() RunService:UnbindFromRenderStep(THOR_CAM) end)
+        if cam and oldCamType then
+            cam.CameraType = oldCamType
+            if saveCamCF then cam.CFrame = saveCamCF end
+        end
+        aimOverrideDir = nil
+        aimOverrideCamCF = nil
+        aimOverrideUntil = 0
         pcall(function() if root and root.Parent then root.Anchored = false end end)
     end
     thorStopFn = stopThor
@@ -625,24 +809,47 @@ local function onThorsHammer()
             stopThor()
             return
         end
-        local elapsed = os.clock() - startedAt
-        if elapsed >= 0.85 then
+        local nowT = os.clock()
+        local elapsed = nowT - startedAt
+        local b = findLooseBalls()[1]
+        local bVel = b and getLooseBallVel(b) or nil
+
+        if elapsed >= 1.25 then
+            local toGoal = flat(goalPos - root.Position)
+            local gd = toGoal.Magnitude > 0.1 and toGoal.Unit or flat(root.CFrame.LookVector).Unit
+            local goalDir = Vector3.new(gd.X, 0.18, gd.Z).Unit
+            aimOverrideDir = goalDir
+            aimOverrideUntil = nowT + 0.30
+            sendAimPacket(root, goalDir, b and (b.Position - Vector3.new(0, 1.5, 0)) or root.Position)
+            for _ = 1, 6 do
+                fireVolley(105)
+            end
             stopThor()
             return
         end
-        if elapsed >= 0.20 and not root.Anchored then
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.Anchored = true
+
+        if elapsed >= 0.16 or b ~= nil then
+            if not root.Anchored then
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.Anchored = true
+            end
+            local spinAlpha = (elapsed / 0.45) % 1
+            local targetRootPos = b
+                and Vector3.new(b.Position.X, math.max(b.Position.Y - 2.2, hoverY - 2), b.Position.Z)
+                or Vector3.new(hoverX, hoverY, hoverZ)
+            root.CFrame = CFrame.new(targetRootPos) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
         end
-        local spinAlpha = math.clamp(elapsed / 0.45, 0, 1)
-        root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
-        if (os.clock() - lastFlick) >= 0.03 then
-            lastFlick = os.clock()
-            local b = findLooseBalls()[1]
-            if b then
-                local aim = flat(b.Position - root.Position)
-                local dir = aim.Magnitude > 0.1 and aim.Unit or flat(root.CFrame.LookVector).Unit
-                desyncVolleyAt(root, b.Position, dir, 1, false)
+
+        if b and (nowT - lastBurst) >= 0.07 then
+            if b.Position.Y <= hoverY + 3.5 or (bVel and bVel.Y <= 12) then
+                lastBurst = nowT
+                local upAim = Vector3.new((hoverX - b.Position.X) * 0.18, 1, (hoverZ - b.Position.Z) * 0.18).Unit
+                aimOverrideDir = upAim
+                aimOverrideUntil = nowT + 0.30
+                sendAimPacket(root, upAim, b.Position - Vector3.new(0, 1.5, 0))
+                for _ = 1, 4 do
+                    fireVolley(12)
+                end
             end
         end
     end)
@@ -675,12 +882,15 @@ local function disable()
     if disabled then return end
     disabled = true
     titanActive = false
-    if desyncRestoreCF and desyncRoot and desyncRoot.Parent then
-        pcall(function() desyncRoot.CFrame = desyncRestoreCF end)
-    end
-    desyncRestoreCF = nil
-    desyncRoot = nil
+    if blinkCleanupFn then blinkCleanupFn() end
     if thorStopFn then thorStopFn() end
+    pcall(function() RunService:UnbindFromRenderStep("MuraAimSet") end)
+    pcall(function() RunService:UnbindFromRenderStep("MuraCamLock") end)
+    pcall(function() RunService:UnbindFromRenderStep("ThorAimSet") end)
+    pcall(function() RunService:UnbindFromRenderStep("ThorCamLock") end)
+    aimOverrideDir = nil
+    aimOverrideCamCF = nil
+    aimOverrideUntil = 0
     if thorRangePart and thorRangePart.Parent then
         pcall(function() thorRangePart:Destroy() end)
         thorRangePart = nil
