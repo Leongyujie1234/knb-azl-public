@@ -590,12 +590,6 @@ local function onThorsHammer()
             if flickCount < 10 and (os.clock() - lastFlick) >= 0.06 then
                 lastFlick = os.clock()
                 flickCount += 1
-                local loose = findLooseBalls()[1]
-                local dy = loose and (loose.Position.Y - root.Position.Y) or 0
-                local fPow = math.clamp(math.floor(14 - dy * 1.5), 3, 22)
-                pcall(function()
-                    usePk.send({ "kick", fPow, false, vector.create(0, 1, 0), "basicShot" })
-                end)
                 sendAimPacket(root, Vector3.new(0, 1, 0))
                 fireVolley(65)
             end
