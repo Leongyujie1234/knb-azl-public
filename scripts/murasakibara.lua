@@ -180,6 +180,19 @@ local function syncCooldownUI()
     end
 end
 
+local cfPk = Packets.clientCFrame or Packets.bytenet_clientCFrame
+local function sendAimPacket(root, aimDir)
+    if not cfPk or not cfPk.send or not root then return end
+    local upVec = math.abs(aimDir.Y) > 0.98 and Vector3.new(0, 0, 1) or Vector3.yAxis
+    local camCf = CFrame.lookAt(root.Position + Vector3.new(0, 1.5, 0), root.Position + Vector3.new(0, 1.5, 0) + aimDir, upVec)
+    pcall(function()
+        cfPk.send({
+            adjustedDirection = aimDir,
+            camCFrame = camCf,
+        })
+    end)
+end
+
 local volleyCleanEnd = 0
 local volleyCleanRunning = false
 local function clearVolleyStun(char)
@@ -347,8 +360,11 @@ local function onTitanBlock()
 
             local savedCF = root.CFrame
             local aimFlat = flat(leadPos - root.Position)
-            local yaw = aimFlat.Magnitude > 0.1 and math.atan2(-aimFlat.X, -aimFlat.Z) or 0
-            root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.rad(-75), 0, 0)
+            local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(savedCF.LookVector).Unit
+            local yaw = math.atan2(-fwd.X, -fwd.Z)
+            local downDir = Vector3.new(fwd.X, -0.9, fwd.Z).Unit
+            root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0)
+            sendAimPacket(root, downDir)
             fireVolley()
             root.CFrame = savedCF
         end
