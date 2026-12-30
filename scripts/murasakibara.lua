@@ -674,7 +674,7 @@ table.insert(conns, RunService.Heartbeat:Connect(function()
         local r = ch and ch:FindFirstChild("HumanoidRootPart")
         if ch and r then updateThorRangeVisual(ch, r) end
     end)
-    if not titanActive and os.clock() >= titanCdEnd then
+    if not titanActive and not thorActive and os.clock() >= titanCdEnd then
         local char = plr.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         if root and not char:GetAttribute("cantgetball") and not char:GetAttribute("InMarble") then
