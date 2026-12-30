@@ -44,7 +44,7 @@ end
 
 local TITAN_BLOCK_CD = 0
 local TITAN_DURATION = 1.5
-local TITAN_RADIUS = 95
+local TITAN_RADIUS = 42
 local TITAN_MAX_HEIGHT = 120
 local TITAN_JUMP_POWER = 105
 local TITAN_MAX_VOLLEYS = 2
@@ -67,6 +67,7 @@ local thorCdEnd = 0
 local reflexActive = false
 local thorActive = false
 local titanActive = false
+local blinkBusy = false
 local stopActiveTitan = nil
 
 local function hotbar()
@@ -274,38 +275,6 @@ if origCfSend then
     end)
 end
 
-local ReplicatorClient = nil
-pcall(function() ReplicatorClient = require(RS.Replicator.Client) end)
-local origRepSend = ReplicatorClient and ReplicatorClient._send
-local spoofCF = nil
-local spoofUntil = 0
-if origRepSend then
-    pcall(function()
-        ReplicatorClient._send = function(ent, tickNum, subTick)
-            if not disabled and spoofCF and os.clock() < spoofUntil and ent and ent.player == plr then
-                local r = ReplicatorClient._resolve and ReplicatorClient._resolve(ent) or ent.root
-                if r and r.Parent then
-                    local realCF = r.CFrame
-                    local wasAnch = r.Anchored
-                    if wasAnch and not ent.anchored then r.Anchored = false end
-                    r.CFrame = spoofCF
-                    local ok, res = pcall(origRepSend, ent, tickNum, subTick)
-                    r.CFrame = realCF
-                    if wasAnch and not ent.anchored then r.Anchored = true end
-                    if ok then return res end
-                    return
-                end
-            end
-            return origRepSend(ent, tickNum, subTick)
-        end
-    end)
-    table.insert(restore, function()
-        pcall(function()
-            ReplicatorClient._send = origRepSend
-        end)
-    end)
-end
-
 local function sendAimPacket(root, aimDir, originPos)
     if not cfPk or not root then return end
     local upVec = math.abs(aimDir.Y) > 0.98 and Vector3.new(0, 0, 1) or Vector3.yAxis
@@ -402,45 +371,74 @@ local function getServerBall()
     return nil, nil, false
 end
 
-local blinkBusy = false
-
-local function spoofVolleyAt(char, root, targetPos, aimDir, pow)
+local function physicsBlinkVolley(char, root, targetPos, aimDir, pow)
     if disabled or blinkBusy or not char or not root or not root.Parent then return end
     blinkBusy = true
     char:SetAttribute("cantgetball", true)
 
+    local saveRootCF = root.CFrame
+    local origVel = root.AssemblyLinearVelocity
+    local cam = workspace.CurrentCamera
+    local saveCamCF = cam and cam.CFrame
+    local oldCamType = cam and cam.CameraType
     local aimFlat = flat(aimDir)
-    local yaw = aimFlat.Magnitude > 0.05 and math.atan2(-aimFlat.X, -aimFlat.Z) or select(2, root.CFrame:ToOrientation())
-    spoofCF = CFrame.new(targetPos) * CFrame.Angles(0, yaw, 0)
-    spoofUntil = os.clock() + 0.09
-    sendAimPacket(root, aimDir, targetPos)
+    local yaw = aimFlat.Magnitude > 0.05 and math.atan2(-aimFlat.X, -aimFlat.Z) or select(2, saveRootCF:ToOrientation())
 
-    task.wait(0.025)
-    if not disabled and root.Parent then
-        local bPos, bVel = getServerBall()
-        local curTarget = bPos and (bPos + (bVel or Vector3.zero) * 0.04) or targetPos
-        spoofCF = CFrame.new(curTarget) * CFrame.Angles(0, yaw, 0)
-        spoofUntil = os.clock() + 0.07
+    local ping = 0
+    pcall(function() ping = plr:GetNetworkPing() end)
+    local holdTime = math.clamp(ping + 0.055, 0.055, 0.11)
+    local leadTime = math.clamp(ping + 0.03, 0.03, 0.10)
+
+    local CAM_LOCK = "MuraCamLock"
+    pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
+    if cam and saveCamCF then
+        cam.CameraType = Enum.CameraType.Scriptable
+        RunService:BindToRenderStep(CAM_LOCK, Enum.RenderPriority.Last.Value, function()
+            if cam and saveCamCF then cam.CFrame = saveCamCF end
+        end)
+    end
+
+    local ok, err = pcall(function()
+        local curTarget = targetPos
+        local holdEnd = os.clock() + holdTime
+        while not disabled and root.Parent and os.clock() < holdEnd do
+            local bPos, bVel = getServerBall()
+            if bPos then
+                curTarget = bPos + (bVel or Vector3.zero) * leadTime
+            end
+            root.CFrame = CFrame.new(curTarget) * CFrame.Angles(0, yaw, 0)
+            root.AssemblyLinearVelocity = Vector3.zero
+            RunService.Heartbeat:Wait()
+        end
+
+        if disabled or not root.Parent then return end
         sendAimPacket(root, aimDir, curTarget)
         fireVolley(pow)
         fireVolley(pow)
         fireVolley(pow)
 
         RunService.Heartbeat:Wait()
-        if not disabled and root.Parent then
-            local bPos2, bVel2 = getServerBall()
-            local curTarget2 = bPos2 and (bPos2 + (bVel2 or Vector3.zero) * 0.04) or curTarget
-            spoofCF = CFrame.new(curTarget2) * CFrame.Angles(0, yaw, 0)
-            spoofUntil = os.clock() + 0.05
-            sendAimPacket(root, aimDir, curTarget2)
-            fireVolley(pow)
-            fireVolley(pow)
-            fireVolley(pow)
+        if disabled or not root.Parent then return end
+        local bPos2, bVel2 = getServerBall()
+        if bPos2 then
+            curTarget = bPos2 + (bVel2 or Vector3.zero) * leadTime
         end
-    end
+        sendAimPacket(root, aimDir, curTarget)
+        fireVolley(pow)
+        fireVolley(pow)
+        fireVolley(pow)
+    end)
+    if not ok then dbg("physicsBlinkVolley err:", err) end
 
-    spoofCF = nil
-    spoofUntil = 0
+    pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
+    if cam and oldCamType then
+        cam.CameraType = oldCamType
+        if saveCamCF then cam.CFrame = saveCamCF end
+    end
+    if root and root.Parent then
+        root.CFrame = saveRootCF
+        root.AssemblyLinearVelocity = origVel
+    end
     if char and char.Parent and not thorActive then
         char:SetAttribute("cantgetball", false)
     end
@@ -536,6 +534,7 @@ local function onTitanBlock()
 
         local bPos, bVel = getServerBall()
         if not bPos then return end
+        if not bVel or bVel.Magnitude < 12 then return end
         local t = os.clock()
         local horizDist = flat(bPos - root.Position).Magnitude
 
@@ -548,12 +547,15 @@ local function onTitanBlock()
             end
         end
 
+        local ping = 0
+        pcall(function() ping = plr:GetNetworkPing() end)
+        local leadTime = math.clamp(ping + 0.055, 0.055, 0.14)
         local vertDist = math.abs(bPos.Y - root.Position.Y)
-        local leadPos = bPos + (bVel or Vector3.zero) * 0.04
+        local leadPos = bPos + bVel * leadTime
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if not blinkBusy and (t - volleyCooldownUntil) >= 0.07 then
+        if not blinkBusy and (t - volleyCooldownUntil) >= 0.20 then
             volleyCooldownUntil = t
             volleyWatchVel = bVel
             volleyWatchUntil = t + 0.35
@@ -562,13 +564,14 @@ local function onTitanBlock()
             local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(root.CFrame.LookVector).Unit
             local airDir = Vector3.new(fwd.X, 0.35, fwd.Z).Unit
             local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
-            local vPow = atPeak and 105 or 55
-            sendAimPacket(root, airDir, leadPos)
-            if horizDist <= 15 and vertDist <= 5 then
+            local vPow = atPeak and 105 or 65
+            if horizDist <= 12 and vertDist <= 5 then
+                sendAimPacket(root, airDir, leadPos)
+                fireVolley(vPow)
                 fireVolley(vPow)
                 fireVolley(vPow)
             else
-                task.spawn(spoofVolleyAt, char, root, leadPos, airDir, vPow)
+                task.spawn(physicsBlinkVolley, char, root, leadPos, airDir, vPow)
             end
         end
     end
@@ -762,8 +765,6 @@ local function onThorsHammer()
             pcall(function() hoverBV:Destroy() end)
         end
         hoverBV = nil
-        spoofCF = nil
-        spoofUntil = 0
         pcall(function() RunService:UnbindFromRenderStep(THOR_AIM) end)
         pcall(function() RunService:UnbindFromRenderStep(THOR_CAM) end)
         if cam and oldCamType then
@@ -793,6 +794,7 @@ local function onThorsHammer()
 
         if elapsed >= 0.95 then
             if conn then conn:Disconnect(); conn = nil end
+            local savedCF = root.CFrame
             local toGoal = flat(goalPos - root.Position)
             local gd = toGoal.Magnitude > 0.1 and toGoal.Unit or flat(root.CFrame.LookVector).Unit
             local goalDir = Vector3.new(gd.X, 0.08, gd.Z).Unit
@@ -800,9 +802,8 @@ local function onThorsHammer()
             local goalYaw = math.atan2(-gd.X, -gd.Z)
             aimOverrideDir = goalDir
             aimOverrideUntil = nowT + 0.30
-            spoofCF = CFrame.new(blinkPos) * CFrame.Angles(0, goalYaw, 0)
-            spoofUntil = nowT + 0.06
-            task.wait(0.025)
+            root.CFrame = CFrame.new(blinkPos) * CFrame.Angles(0, goalYaw, 0)
+            task.wait(0.06)
             sendAimPacket(root, goalDir, blinkPos)
             for _ = 1, 6 do
                 fireVolley(105)
@@ -812,8 +813,9 @@ local function onThorsHammer()
                     usePk.send({ "kick", 100, false, vector.create(goalDir.X, goalDir.Y, goalDir.Z), "basicShot" })
                 end)
             end
-            spoofCF = nil
-            spoofUntil = 0
+            if root and root.Parent then
+                root.CFrame = savedCF
+            end
             stopThor()
             return
         end
@@ -837,11 +839,6 @@ local function onThorsHammer()
                 and Vector3.new(bPos.X, math.max(bPos.Y - 1.8, hoverY - 2), bPos.Z)
                 or Vector3.new(hoverX, hoverY, hoverZ)
             root.CFrame = CFrame.new(targetRootPos) * CFrame.Angles(0, curYaw, 0)
-        end
-
-        if bPos then
-            spoofCF = CFrame.new(bPos) * CFrame.Angles(0, curYaw, 0)
-            spoofUntil = nowT + 0.08
         end
 
         if bPos and (nowT - lastBurst) >= 0.06 then
@@ -883,13 +880,12 @@ local function disable()
     disabled = true
     titanActive = false
     if thorStopFn then thorStopFn() end
+    pcall(function() RunService:UnbindFromRenderStep("MuraCamLock") end)
     pcall(function() RunService:UnbindFromRenderStep("ThorAimSet") end)
     pcall(function() RunService:UnbindFromRenderStep("ThorCamLock") end)
     aimOverrideDir = nil
     aimOverrideCamCF = nil
     aimOverrideUntil = 0
-    spoofCF = nil
-    spoofUntil = 0
     if thorRangePart and thorRangePart.Parent then
         pcall(function() thorRangePart:Destroy() end)
         thorRangePart = nil
