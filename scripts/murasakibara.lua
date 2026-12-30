@@ -557,8 +557,13 @@ local function findEnemyGoalPos(myChar, root)
     return cachedGoalPos
 end
 
+local thorStopFn = nil
 local function onThorsHammer()
-    if disabled or thorActive then return end
+    if disabled then return end
+    if thorActive then
+        if thorStopFn then thorStopFn() end
+        return
+    end
     local now = os.clock()
     if now < thorCdEnd then return end
     local char = plr.Character
@@ -576,7 +581,6 @@ local function onThorsHammer()
     local startedAt = now
     local _, startYaw = root.CFrame:ToOrientation()
     local lastFlick = 0
-    local flickCount = 0
     dbg("Thor's Hammer activated")
 
     pcall(function()
@@ -588,26 +592,32 @@ local function onThorsHammer()
     end)
 
     local conn
+    local function stopThor()
+        if not thorActive then return end
+        thorActive = false
+        if thorStopFn == stopThor then thorStopFn = nil end
+        if conn then conn:Disconnect(); conn = nil end
+        pcall(function() if root and root.Parent then root.Anchored = false end end)
+    end
+    thorStopFn = stopThor
+
     conn = RunService.Heartbeat:Connect(function()
-        if disabled or not root.Parent then
-            thorActive = false
-            if conn then conn:Disconnect() end
+        if disabled or not thorActive or not root.Parent then
+            stopThor()
             return
         end
         local elapsed = os.clock() - startedAt
-        if elapsed < 0.72 then
-            local spinAlpha = math.clamp(elapsed / 0.45, 0, 1)
-            root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
-            if flickCount < 20 and (os.clock() - lastFlick) >= 0.03 then
-                lastFlick = os.clock()
-                flickCount += 1
-                sendAimPacket(root, Vector3.new(0, 1, 0))
-                fireVolley(35)
-                fireVolley(35)
-            end
-        else
-            thorActive = false
-            if conn then conn:Disconnect() end
+        if elapsed >= 0.25 and not root.Anchored then
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.Anchored = true
+        end
+        local spinAlpha = (elapsed / 0.45) % 1
+        root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
+        if (os.clock() - lastFlick) >= 0.03 then
+            lastFlick = os.clock()
+            sendAimPacket(root, Vector3.new(0, 1, 0))
+            fireVolley(35)
+            fireVolley(35)
         end
     end)
 end
@@ -639,6 +649,7 @@ local function disable()
     if disabled then return end
     disabled = true
     titanActive = false
+    if thorStopFn then thorStopFn() end
     if thorRangePart and thorRangePart.Parent then
         pcall(function() thorRangePart:Destroy() end)
         thorRangePart = nil
