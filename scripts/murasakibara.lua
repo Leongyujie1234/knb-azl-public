@@ -728,9 +728,10 @@ local function onThorsHammer()
     pcall(function() RunService:UnbindFromRenderStep(THOR_AIM) end)
     pcall(function() RunService:UnbindFromRenderStep(THOR_CAM) end)
 
-    aimOverrideDir = Vector3.new(0, 1, 0)
+    local initDir = Vector3.new(-math.sin(startYaw), 0, -math.cos(startYaw)).Unit
+    aimOverrideDir = initDir
     aimOverrideUntil = now + 1.6
-    sendAimPacket(root, Vector3.new(0, 1, 0))
+    sendAimPacket(root, initDir)
 
     if cam and saveCamCF then
         cam.CameraType = Enum.CameraType.Scriptable
@@ -822,7 +823,7 @@ local function onThorsHammer()
 
         local spinAlpha = (elapsed / 0.45) % 1
         local curYaw = startYaw + spinAlpha * math.pi * 2
-        local spinDir = Vector3.new(-math.sin(curYaw), 0.05, -math.cos(curYaw)).Unit
+        local spinDir = Vector3.new(-math.sin(curYaw), 0, -math.cos(curYaw)).Unit
 
         if elapsed >= 0.14 or bPos ~= nil then
             if not hoverBV or not hoverBV.Parent then
