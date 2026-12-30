@@ -535,30 +535,16 @@ local cachedGoalPos = nil
 local function findEnemyGoalPos(myChar, root)
     if cachedGoalPos then return cachedGoalPos end
     local myTeam = myChar:GetAttribute("Team") or (plr.Team and plr.Team.Name)
-    local oppName = (myTeam == "Home" or myTeam == "A") and "away" or ((myTeam == "Away" or myTeam == "B") and "home" or nil)
-    local bestPos, bestDist = nil, math.huge
-    for _, d in ipairs(workspace:GetDescendants()) do
-        if d:IsA("BasePart") then
-            local nm = d.Name:lower()
-            if nm == "goalbox" or nm == "goal" or nm == "net" or nm == "homegoal" or nm == "awaygoal" then
-                local full = d:GetFullName():lower()
-                if not oppName or full:find(oppName, 1, true) then
-                    local dist = flat(d.Position - root.Position).Magnitude
-                    if dist < bestDist then
-                        bestDist = dist
-                        bestPos = d.Position
-                    end
-                end
-            end
-        end
+    local map = workspace:FindFirstChild("map")
+    local aGoal = map and map:FindFirstChild("Agoal")
+    local bGoal = map and map:FindFirstChild("Bgoal")
+    if aGoal and bGoal and aGoal:IsA("BasePart") and bGoal:IsA("BasePart") then
+        cachedGoalPos = (myTeam == "A" or myTeam == "Home") and bGoal.Position or aGoal.Position
+        return cachedGoalPos
     end
-    if bestPos then
-        cachedGoalPos = bestPos
-        return bestPos
-    end
-    local a = Vector3.new(243.573, 3.063, -1238.960)
-    local b = Vector3.new(242.037, 3.063, -1960.907)
-    cachedGoalPos = flat(root.Position - a).Magnitude <= flat(root.Position - b).Magnitude and a or b
+    local a = Vector3.new(-536.442, 9.074, 1719.926)
+    local b = Vector3.new(-536.657, 8.749, 827.583)
+    cachedGoalPos = (myTeam == "A" or myTeam == "Home") and b or a
     return cachedGoalPos
 end
 
