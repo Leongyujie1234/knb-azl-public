@@ -120,6 +120,8 @@ local MOVESETS = {
         bgColor = Color3.fromRGB(100, 40, 185),
         offGlobal = "__MurasakibaraOff",
         layoutOrder = -8,
+        imageScaleY = 1.5,
+        imagePosY = -0.05,
         paths = {
             "Kuroko/scripts/murasakibara.lua",
             "murasakibara.lua",
@@ -415,6 +417,11 @@ local function styleClonedCard(clone, m)
     if bgImg and bgImg:IsA("ImageLabel") then
         if customImg then
             bgImg.Image = customImg
+        end
+        if m.imageScaleY or m.imagePosY then
+            clone.ClipsDescendants = true
+            bgImg.Size = UDim2.new(1, 0, m.imageScaleY or 1, 0)
+            bgImg.Position = UDim2.new(0, 0, m.imagePosY or 0, 0)
         end
         bgImg.ScaleType = Enum.ScaleType.Crop
         bgImg.ImageColor3 = m.color
