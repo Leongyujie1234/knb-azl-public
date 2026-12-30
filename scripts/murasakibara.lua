@@ -1,0 +1,398 @@
+-- Murasakibara Atsushi moveset: Move 1 = Titan Block (key 1). F4 = full disable + restore.
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local CAS = game:GetService("ContextActionService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local plr = Players.LocalPlayer
+
+local ACTION = "MurasakibaraSink"
+if getgenv and getgenv().__MurasakibaraOff then pcall(getgenv().__MurasakibaraOff) end
+
+local disabled = false
+local conns = {}
+local restore = {}
+
+local Packets = require(RS:WaitForChild("packets"))
+local usePk = Packets.use or Packets.bytenet_use
+
+local DEBUG = true
+local function dbg(...)
+    if not DEBUG then return end
+    warn("[murasakibara]", ...)
+end
+
+local function flat(v)
+    return Vector3.new(v.X, 0, v.Z)
+end
+
+local TITAN_BLOCK_CD = 6
+local TITAN_DURATION = 0.85
+local TITAN_RADIUS = 32
+local TITAN_MAX_HEIGHT = 55
+local TITAN_JUMP_POWER = 68
+local REO_SERPENT_HEADER_ANIM = "rbxassetid://80758066317923"
+
+local Lighting = game:GetService("Lighting")
+
+local titanCdEnd = 0
+local titanActive = false
+
+local function hotbar()
+    local g = plr:FindFirstChild("PlayerGui")
+    local h = g and g:FindFirstChild("Hotbar")
+    h = h and h:FindFirstChild("Backpack")
+    return h and h:FindFirstChild("Hotbar")
+end
+
+local savedUI = {}
+local function rememberUI(inst, prop)
+    savedUI[inst] = savedUI[inst] or {}
+    if savedUI[inst][prop] == nil then
+        savedUI[inst][prop] = inst[prop]
+    end
+end
+
+local PURPLE_TOP = Color3.fromRGB(165, 95, 255)
+local PURPLE_BOT = Color3.fromRGB(100, 40, 185)
+
+local function applyMurasakibaraFlow()
+    local g = plr:FindFirstChild("PlayerGui")
+    local hb = g and g:FindFirstChild("Hotbar")
+    local mh = hb and hb:FindFirstChild("MagicHealth")
+    if not mh then return end
+    local label = mh:FindFirstChild("TextLabel")
+    if label and label:IsA("TextLabel") then
+        rememberUI(label, "Text")
+        label.Text = "Crush them all."
+    end
+    local awk = mh:FindFirstChild("Awakening")
+    if awk and awk:IsA("TextLabel") then
+        rememberUI(awk, "Text")
+        awk.Text = "ZONE"
+    end
+    local bar = mh:FindFirstChild("Health")
+    if not bar then return end
+    local fill = bar:FindFirstChild("Frame")
+    if fill then
+        local gr = fill:FindFirstChildOfClass("UIGradient")
+        if gr then
+            if fill:IsA("Frame") and fill.BackgroundTransparency < 1 then
+                rememberUI(fill, "BackgroundColor3")
+                fill.BackgroundColor3 = Color3.new(1, 1, 1)
+            end
+            rememberUI(gr, "Color")
+            rememberUI(gr, "Rotation")
+            gr.Rotation = 90
+            gr.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, PURPLE_TOP),
+                ColorSequenceKeypoint.new(1, PURPLE_BOT),
+            })
+        elseif fill:IsA("Frame") and fill.BackgroundTransparency < 1 then
+            rememberUI(fill, "BackgroundColor3")
+            fill.BackgroundColor3 = PURPLE_TOP
+        end
+    end
+end
+
+local function applyUI()
+    pcall(applyMurasakibaraFlow)
+    local hb = hotbar()
+    if not hb then return end
+    for _, s in ipairs(hb:GetChildren()) do
+        if (s.Name == "skill1" or s.Name == "skill2" or s.Name == "skill3" or s.Name == "skill4") and s:IsA("GuiObject") then
+            for _, d in ipairs(s:GetDescendants()) do
+                if d:IsA("UIStroke") then
+                    rememberUI(d, "Enabled")
+                    d.Enabled = false
+                elseif d.Name == "SelectionObjectClipper" and d:IsA("GuiObject") then
+                    rememberUI(d, "Visible")
+                    d.Visible = false
+                end
+            end
+        end
+        if s.Name == "skill1" and s:IsA("GuiObject") then
+            rememberUI(s, "Visible")
+            s.Visible = true
+            local base = s:FindFirstChild("Base")
+            local tn = base and base:FindFirstChild("ToolName")
+            local rs = base and base:FindFirstChild("Reuse")
+            if tn then
+                rememberUI(tn, "Text")
+                tn.Text = "Titan Block"
+            end
+            if rs then
+                rememberUI(rs, "Text")
+                rememberUI(rs, "Visible")
+                rs.Text = "Block"
+                rs.Visible = true
+            end
+        elseif s:IsA("GuiObject") then
+            rememberUI(s, "Visible")
+            s.Visible = false
+            if s:IsA("GuiButton") then
+                rememberUI(s, "Active")
+                s.Active = false
+            end
+            local base = s:FindFirstChild("Base")
+            if base and base:IsA("GuiButton") then
+                rememberUI(base, "Active")
+                base.Active = false
+            end
+        end
+    end
+end
+
+local function startCooldownUI(slot, duration)
+    if duration <= 0 then return end
+    local hb = hotbar()
+    local s = hb and hb:FindFirstChild("skill" .. tostring(slot))
+    local base = s and s:FindFirstChild("Base")
+    local cd = base and base:FindFirstChild("Cooldown")
+    if not cd or not cd:IsA("GuiObject") then return end
+    cd.Visible = true
+    cd.Size = UDim2.new(1, 0, 1, 0)
+    local tw = TweenService:Create(cd, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
+        Size = UDim2.new(1, 0, 0, 0),
+    })
+    tw:Play()
+    tw.Completed:Once(function()
+        if cd.Parent then cd.Visible = false end
+    end)
+end
+
+local volleyCleanEnd = 0
+local volleyCleanRunning = false
+local function clearVolleyStun(char)
+    if not char or not char.Parent then return end
+    local st = char:FindFirstChild("state")
+    if st then
+        for _, vn in ipairs({ "stun", "actived", "knockback", "ragdoll" }) do
+            local v = st:FindFirstChild(vn)
+            if v and v:IsA("BoolValue") and v.Value then
+                v.Value = false
+            end
+        end
+    end
+    char:SetAttribute("cantgetball", false)
+    char:SetAttribute("disableRotate", false)
+    local pc = char:FindFirstChild("PlayerControl")
+    if pc and pc:IsA("BoolValue") and not pc.Value then
+        pc.Value = true
+    end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.PlatformStand = false
+        hum.AutoRotate = true
+        if hum.WalkSpeed < 16 then
+            hum.WalkSpeed = 30
+        end
+    end
+end
+
+local function fireVolley()
+    if not usePk or not usePk.send then return end
+    pcall(function()
+        local buf = buffer.create(1)
+        local pow = math.random(20, 50)
+        buffer.writei8(buf, 0, pow)
+        usePk.send({ "volley", false, buf })
+    end)
+    volleyCleanEnd = os.clock() + 0.6
+    clearVolleyStun(plr.Character)
+    if not volleyCleanRunning then
+        volleyCleanRunning = true
+        task.spawn(function()
+            while not disabled and os.clock() < volleyCleanEnd do
+                clearVolleyStun(plr.Character)
+                RunService.Heartbeat:Wait()
+            end
+            volleyCleanRunning = false
+        end)
+    end
+end
+
+local function getLooseBallVel(bPart)
+    if not bPart or not bPart.Parent then return nil end
+    local ok, v = pcall(function() return bPart.AssemblyLinearVelocity end)
+    if ok and typeof(v) == "Vector3" then return v end
+    return nil
+end
+
+local function findLooseBalls()
+    local list = {}
+    for _, ch in ipairs(workspace.Terrain:GetChildren()) do
+        if ch.Name == "Ball" and ch:IsA("BasePart") then
+            table.insert(list, ch)
+        end
+    end
+    return list
+end
+
+local function onTitanBlock()
+    if disabled or titanActive then return end
+    local now = os.clock()
+    if now < titanCdEnd then return end
+
+    local char = plr.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not char or not root or not hum or hum.Health <= 0 then return end
+
+    titanCdEnd = now + TITAN_BLOCK_CD
+    titanActive = true
+    pcall(startCooldownUI, 1, TITAN_BLOCK_CD)
+    local startedAt = now
+    local volleyCooldownUntil = 0
+    local volleyWatchVel = nil
+    local volleyWatchUntil = 0
+    local blocked = false
+
+    pcall(function()
+        hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        local vel = root.AssemblyLinearVelocity
+        root.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(vel.Y, TITAN_JUMP_POWER), vel.Z)
+    end)
+    pcall(function()
+        local anim = hum:FindFirstChildOfClass("Animator") or hum
+        local a = Instance.new("Animation")
+        a.AnimationId = REO_SERPENT_HEADER_ANIM
+        local tr = anim:LoadAnimation(a)
+        tr.Priority = Enum.AnimationPriority.Action4
+        tr:Play(0.05, 1, 1.15)
+        task.delay(TITAN_DURATION, function()
+            pcall(function() tr:Stop(0.1) end)
+            pcall(function() a:Destroy() end)
+        end)
+    end)
+    dbg("Titan Block activated")
+
+    local hbConn, terrainConn, fxConn
+    local function suppressBlindFX(inst)
+        if not titanActive then return end
+        if inst:IsA("ColorCorrectionEffect") or inst:IsA("BloomEffect") or inst:IsA("BlurEffect") or inst:IsA("SunRaysEffect") then
+            pcall(function() inst.Enabled = false end)
+        end
+    end
+    for _, d in ipairs(Lighting:GetChildren()) do
+        if (d:IsA("ColorCorrectionEffect") and d.Brightness > 0.25) or (d:IsA("BloomEffect") and d.Intensity > 1) then
+            pcall(function() d.Enabled = false end)
+        end
+    end
+    fxConn = Lighting.ChildAdded:Connect(suppressBlindFX)
+
+    local function stopTitanBlock()
+        if not titanActive then return end
+        titanActive = false
+        if hbConn then hbConn:Disconnect(); hbConn = nil end
+        if terrainConn then terrainConn:Disconnect(); terrainConn = nil end
+        if fxConn then fxConn:Disconnect(); fxConn = nil end
+    end
+
+    local function tryBlockBall(bPart)
+        if disabled or not titanActive or blocked or not root.Parent then return end
+        if not bPart or not bPart.Parent then return end
+        if char:GetAttribute("cantgetball") or char:GetAttribute("InMarble") then return end
+
+        local bPos = bPart.Position
+        local bVel = getLooseBallVel(bPart)
+        local t = os.clock()
+        local horizDist = flat(bPos - root.Position).Magnitude
+
+        if volleyWatchVel and volleyWatchVel.Magnitude > 8 and t <= volleyWatchUntil and bVel and bVel.Magnitude > 8 and horizDist <= 16 then
+            if volleyWatchVel.Unit:Dot(bVel.Unit) < 0.15 or (bVel - volleyWatchVel).Magnitude > 36 then
+                blocked = true
+                dbg("Titan Block: shot blocked")
+                stopTitanBlock()
+                return
+            end
+        end
+
+        local vertDist = math.abs(bPos.Y - root.Position.Y)
+        local leadPos = bPos + (bVel or Vector3.zero) * 0.05
+        local leadHorizDist = flat(leadPos - root.Position).Magnitude
+        if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
+
+        if (t - volleyCooldownUntil) >= 0.02 then
+            volleyCooldownUntil = t
+            volleyWatchVel = bVel
+            volleyWatchUntil = t + 0.25
+
+            local aimFlat = flat(leadPos - root.Position)
+            if aimFlat.Magnitude > 0.1 then
+                local yaw = math.atan2(-aimFlat.X, -aimFlat.Z)
+                root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+            end
+
+            fireVolley()
+            fireVolley()
+            fireVolley()
+        end
+    end
+
+    terrainConn = workspace.Terrain.ChildAdded:Connect(function(ch)
+        if ch.Name == "Ball" and ch:IsA("BasePart") and titanActive and not disabled then
+            volleyCooldownUntil = 0
+            tryBlockBall(ch)
+        end
+    end)
+
+    hbConn = RunService.Heartbeat:Connect(function()
+        if disabled or not titanActive or not root.Parent or (os.clock() - startedAt) >= TITAN_DURATION then
+            stopTitanBlock()
+            return
+        end
+        for _, bPart in ipairs(findLooseBalls()) do
+            tryBlockBall(bPart)
+        end
+    end)
+end
+
+local function disable()
+    if disabled then return end
+    disabled = true
+    titanActive = false
+    pcall(function() CAS:UnbindAction(ACTION) end)
+    pcall(function() CAS:UnbindAction(ACTION .. "Off") end)
+    for _, c in ipairs(conns) do
+        pcall(function() c:Disconnect() end)
+    end
+    for inst, props in pairs(savedUI) do
+        if inst and inst.Parent then
+            for prop, val in pairs(props) do
+                pcall(function() inst[prop] = val end)
+            end
+        end
+    end
+    for _, fn in ipairs(restore) do
+        pcall(fn)
+    end
+    if getgenv and getgenv().__MurasakibaraOff == disable then
+        getgenv().__MurasakibaraOff = nil
+    end
+    dbg("disabled")
+end
+
+if getgenv then getgenv().__MurasakibaraOff = disable end
+
+applyUI()
+table.insert(conns, plr.CharacterAdded:Connect(function()
+    task.wait(0.25)
+    if not disabled then applyUI() end
+end))
+
+CAS:BindActionAtPriority(ACTION, function(_, state, input)
+    if state == Enum.UserInputState.Begin and input.KeyCode == Enum.KeyCode.One then
+        onTitanBlock()
+    end
+    return Enum.ContextActionResult.Sink
+end, false, Enum.ContextActionPriority.High.Value + 100, Enum.KeyCode.One)
+
+CAS:BindActionAtPriority(ACTION .. "Off", function(_, state, input)
+    if state == Enum.UserInputState.Begin and input.KeyCode == Enum.KeyCode.F4 then
+        disable()
+    end
+    return Enum.ContextActionResult.Pass
+end, false, Enum.ContextActionPriority.High.Value + 100, Enum.KeyCode.F4)
+
+dbg("Murasakibara loaded (1 = Titan Block, F4 = disable)")
