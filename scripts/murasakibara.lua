@@ -570,7 +570,6 @@ local function onThorsHammer()
     dbg("Thor's Hammer activated")
 
     pcall(function()
-        hum:ChangeState(Enum.HumanoidStateType.Jumping)
         local vel = root.AssemblyLinearVelocity
         root.AssemblyLinearVelocity = Vector3.new(vel.X, 85, vel.Z)
     end)
