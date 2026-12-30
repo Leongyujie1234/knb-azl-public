@@ -418,7 +418,7 @@ local function physicsBlinkVolley(char, root, targetPos, aimDir, pow)
     if parkPos.Y < 3 then parkPos = Vector3.new(parkPos.X, 3, parkPos.Z) end
     local parkCF = CFrame.lookAt(parkPos, parkPos + faceFlat)
     local hitPoint = parkPos + faceFlat * 1.5 + Vector3.new(0, 1.2, 0)
-    local holdUntil = os.clock() + tLead + 0.25
+    local holdUntil = os.clock() + tLead + 0.35
 
     local CAM_LOCK = "MuraCamLock"
     pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
@@ -431,7 +431,7 @@ local function physicsBlinkVolley(char, root, targetPos, aimDir, pow)
 
     local ok, err = pcall(function()
         local lastFire = 0
-        local fired = false
+        local minD = math.huge
         while not disabled and root.Parent and os.clock() < holdUntil do
             root.CFrame = parkCF
             root.AssemblyLinearVelocity = Vector3.zero
@@ -440,15 +440,17 @@ local function physicsBlinkVolley(char, root, targetPos, aimDir, pow)
             bVel = bVel or Vector3.zero
             -- where the server ball will be when our packet lands (~1 ping ahead of the replicated CFBall)
             local predicted = bPos + bVel * ping
+            local d = math.min((predicted - hitPoint).Magnitude, (predicted - parkPos).Magnitude)
             local now = os.clock()
-            if (predicted - hitPoint).Magnitude < 8 and (now - lastFire) >= 0.05 then
+            -- monitor log: volleys fired at ~10 studs missed while the ball later passed within ~3, so only fire up close, every frame
+            if d < 6 and (now - lastFire) >= 0.03 then
                 lastFire = now
-                fired = true
                 sendAimPacket(root, aimDir, hitPoint)
                 fireVolley(pow)
                 fireVolley(pow)
             end
-            if fired and (bPos - hitPoint):Dot(ballDir) > 8 then break end
+            if minD < 6 and d > minD + 3 then break end -- ball has passed
+            if d < minD then minD = d end
             RunService.Heartbeat:Wait()
         end
     end)
