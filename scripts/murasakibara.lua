@@ -337,8 +337,15 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if (t - volleyCooldownUntil) >= 0.04 then
+        local speedSq = bVel and bVel:Dot(bVel) or 0
+        local relPos = bPos - root.Position
+        local tClosest = speedSq > 1 and math.clamp(-relPos:Dot(bVel) / speedSq, 0, 0.35) or 0
+        local closestDist = bVel and (bPos + bVel * tClosest - root.Position).Magnitude or horizDist
+        local inInterceptWindow = (horizDist <= 18) or (tClosest <= 0.14 and closestDist <= 22)
+
+        if inInterceptWindow and volleyCount < TITAN_MAX_VOLLEYS and (t - volleyCooldownUntil) >= 0.03 then
             volleyCooldownUntil = t
+            volleyCount += 1
             volleyWatchVel = bVel
             volleyWatchUntil = t + 0.25
 
