@@ -45,7 +45,7 @@ end
 local TITAN_BLOCK_CD = 0
 local TITAN_DURATION = 1.5
 local TITAN_RADIUS = 42
-local TITAN_MAX_HEIGHT = 120
+local TITAN_MAX_HEIGHT = 5.5
 local TITAN_JUMP_POWER = 105
 local TITAN_MAX_VOLLEYS = 2
 local TITAN_AUTO_MIN_HEIGHT = 8
@@ -429,17 +429,18 @@ local function physicsBlinkVolley(char, root, targetPos, aimDir, pow)
         local lastFire = 0
         while not disabled and root.Parent and os.clock() < holdUntil do
             local bPos, bVel = getServerBall()
-            if not bPos then break end
+            if not bPos or bPos.Y > TITAN_MAX_HEIGHT then break end
             bVel = bVel or Vector3.zero
             -- stop riding once the volley actually redirects the ball (>75 deg turn)
             if bVel.Magnitude > 15 and bVel.Unit:Dot(initDir) < 0.25 then
                 break
             end
             local leadPos = bPos + bVel * leadTime
-            local targetPosNow = Vector3.new(leadPos.X, math.max(leadPos.Y - 1.5, 3), leadPos.Z)
-            -- match ball velocity via BodyVelocity so server physics keeps HRP locked beside the ball
-            bv.Velocity = bVel
-            root.AssemblyLinearVelocity = bVel
+            local targetPosNow = Vector3.new(leadPos.X, 3, leadPos.Z)
+            local flatVel = Vector3.new(bVel.X, 0, bVel.Z)
+            -- match horizontal ball velocity via BodyVelocity while staying grounded at Y = 3
+            bv.Velocity = flatVel
+            root.AssemblyLinearVelocity = flatVel
             root.CFrame = CFrame.new(targetPosNow) * CFrame.Angles(0, yaw, 0)
             local now = os.clock()
             if (now - lastFire) >= 0.025 then
@@ -559,13 +560,13 @@ local function onTitanBlock()
 
         -- (removed velocity-change "blocked" check: natural drag/gravity tripped it and ended the block after one burst)
 
+        if bPos.Y > TITAN_MAX_HEIGHT then return end
         local ping = 0
         pcall(function() ping = plr:GetNetworkPing() end)
         local leadTime = math.clamp(ping + 0.055, 0.055, 0.14)
-        local vertDist = math.abs(bPos.Y - root.Position.Y)
         local leadPos = bPos + bVel * leadTime
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
-        if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
+        if horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS then return end
 
         if not blinkBusy then
             volleyWatchVel = bVel
@@ -576,7 +577,7 @@ local function onTitanBlock()
             local airDir = Vector3.new(fwd.X, 0.35, fwd.Z).Unit
             local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
             local vPow = atPeak and 105 or 65
-            if horizDist <= 12 and vertDist <= 5 then
+            if horizDist <= 12 then
                 sendAimPacket(root, airDir, leadPos)
                 fireVolley(vPow)
                 fireVolley(vPow)
