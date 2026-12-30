@@ -26,7 +26,7 @@ local function flat(v)
     return Vector3.new(v.X, 0, v.Z)
 end
 
-local TITAN_BLOCK_CD = 6
+local TITAN_BLOCK_CD = 0
 local TITAN_DURATION = 1.05
 local TITAN_RADIUS = 32
 local TITAN_MAX_HEIGHT = 65
