@@ -838,43 +838,56 @@ local function onThorsHammer()
         local elapsed = nowT - startedAt
         local bPos, bVel = getServerBall()
 
-        if elapsed >= 1.25 then
+        if elapsed >= 0.95 then
+            if conn then conn:Disconnect(); conn = nil end
+            local savedCF = root.CFrame
             local toGoal = flat(goalPos - root.Position)
             local gd = toGoal.Magnitude > 0.1 and toGoal.Unit or flat(root.CFrame.LookVector).Unit
-            local goalDir = Vector3.new(gd.X, 0.18, gd.Z).Unit
+            local goalDir = Vector3.new(gd.X, 0.08, gd.Z).Unit
+            local blinkPos = goalPos - gd * 6 + Vector3.new(0, 2, 0)
+            local goalYaw = math.atan2(-gd.X, -gd.Z)
             aimOverrideDir = goalDir
             aimOverrideUntil = nowT + 0.30
-            sendAimPacket(root, goalDir, bPos and (bPos - Vector3.new(0, 1.5, 0)) or root.Position)
+            root.CFrame = CFrame.new(blinkPos) * CFrame.Angles(0, goalYaw, 0)
+            sendAimPacket(root, goalDir, blinkPos)
             for _ = 1, 6 do
                 fireVolley(105)
+            end
+            if usePk and usePk.send then
+                pcall(function()
+                    usePk.send({ "kick", 100, false, vector.create(goalDir.X, goalDir.Y, goalDir.Z), "basicShot" })
+                end)
+            end
+            RunService.Heartbeat:Wait()
+            if root and root.Parent then
+                root.CFrame = savedCF
             end
             stopThor()
             return
         end
+
+        local spinAlpha = (elapsed / 0.45) % 1
+        local curYaw = startYaw + spinAlpha * math.pi * 2
+        local spinDir = Vector3.new(-math.sin(curYaw), 0.05, -math.cos(curYaw)).Unit
 
         if elapsed >= 0.14 or bPos ~= nil then
             if not root.Anchored then
                 root.AssemblyLinearVelocity = Vector3.zero
                 root.Anchored = true
             end
-            local spinAlpha = (elapsed / 0.45) % 1
             local targetRootPos = bPos
                 and Vector3.new(bPos.X, math.max(bPos.Y - 1.8, hoverY - 2), bPos.Z)
                 or Vector3.new(hoverX, hoverY, hoverZ)
-            root.CFrame = CFrame.new(targetRootPos) * CFrame.Angles(0, startYaw + spinAlpha * math.pi * 2, 0)
+            root.CFrame = CFrame.new(targetRootPos) * CFrame.Angles(0, curYaw, 0)
         end
 
         if bPos and (nowT - lastBurst) >= 0.06 then
-            if bPos.Y <= hoverY + 4 or (bVel and bVel.Y <= 15) then
-                lastBurst = nowT
-                local upAim = Vector3.new((hoverX - bPos.X) * 0.2, 1, (hoverZ - bPos.Z) * 0.2).Unit
-                aimOverrideDir = upAim
-                aimOverrideUntil = nowT + 0.30
-                sendAimPacket(root, upAim, bPos - Vector3.new(0, 1.5, 0))
-                for _ = 1, 4 do
-                    fireVolley(12)
-                end
-            end
+            lastBurst = nowT
+            aimOverrideDir = spinDir
+            aimOverrideUntil = nowT + 0.30
+            sendAimPacket(root, spinDir, bPos - Vector3.new(0, 1.5, 0))
+            fireVolley(1)
+            fireVolley(1)
         end
     end)
 end
