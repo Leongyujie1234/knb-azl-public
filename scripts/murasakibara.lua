@@ -428,7 +428,9 @@ dbg("Murasakibara loaded (1 = Titan Block, F4 = disable)")
 
 task.spawn(function()
     while not disabled do
-        onTitanBlock()
-        task.wait(0.2)
+        if not titanActive then
+            onTitanBlock()
+        end
+        task.wait(0.05)
     end
 end)
