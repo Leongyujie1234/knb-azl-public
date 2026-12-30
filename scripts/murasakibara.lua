@@ -43,7 +43,7 @@ local function flat(v)
 end
 
 local TITAN_BLOCK_CD = 0
-local TITAN_DURATION = 1.05
+local TITAN_DURATION = 1.5
 local TITAN_RADIUS = 60
 local TITAN_MAX_HEIGHT = 120
 local TITAN_JUMP_POWER = 105
@@ -274,7 +274,9 @@ local function onTitanBlock()
         if hum.FloorMaterial ~= Enum.Material.Air then
             root.CFrame = root.CFrame + Vector3.new(0, 12, 0)
         end
-        root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
+        if (nowT - startedAt) <= 0.85 then
+            root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
+        end
     end)
     pcall(function()
         local anim = hum:FindFirstChildOfClass("Animator") or hum
@@ -372,7 +374,9 @@ local function onTitanBlock()
             stopTitanBlock()
             return
         end
-        root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
+        if (nowT - startedAt) <= 0.85 then
+            root.AssemblyLinearVelocity = Vector3.new(0, 1.5, 0)
+        end
         for _, bPart in ipairs(findLooseBalls()) do
             tryBlockBall(bPart)
         end
