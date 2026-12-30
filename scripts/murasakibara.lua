@@ -312,6 +312,39 @@ local function fireVolley(powOverride)
     end
 end
 
+local desyncRestoreCF = nil
+local desyncRoot = nil
+table.insert(conns, RunService.RenderStepped:Connect(function()
+    if desyncRestoreCF and desyncRoot and desyncRoot.Parent then
+        desyncRoot.CFrame = desyncRestoreCF
+    end
+    desyncRestoreCF = nil
+    desyncRoot = nil
+end))
+
+local function desyncVolleyAt(root, targetPos, dir, pow, useFindBall)
+    if not root or not root.Parent then return end
+    local realCF = desyncRestoreCF or root.CFrame
+    desyncRestoreCF = realCF
+    desyncRoot = root
+    local aimFlat = flat(dir)
+    local yaw = aimFlat.Magnitude > 0.05 and math.atan2(-aimFlat.X, -aimFlat.Z) or select(2, realCF:ToOrientation())
+    root.CFrame = CFrame.new(targetPos) * CFrame.Angles(0, yaw, 0)
+    if cfPk and cfPk.send then
+        local fakeEye = targetPos + Vector3.new(0, 1.5, 0)
+        pcall(function()
+            cfPk.send({
+                adjustedDirection = dir,
+                camCFrame = CFrame.lookAt(fakeEye, fakeEye + dir),
+            })
+        end)
+    end
+    if useFindBall and fbPk and fbPk.send then
+        pcall(function() fbPk.send() end)
+    end
+    fireVolley(pow)
+end
+
 local function getLooseBallVel(bPart)
     if not bPart or not bPart.Parent then return nil end
     local ok, v = pcall(function() return bPart.AssemblyLinearVelocity end)
@@ -418,32 +451,18 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if (t - volleyCooldownUntil) >= 0.12 then
+        if (t - volleyCooldownUntil) >= 0.08 then
             volleyCooldownUntil = t
             volleyWatchVel = bVel
             volleyWatchUntil = t + 0.25
 
             local aimFlat = flat(leadPos - root.Position)
             local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(root.CFrame.LookVector).Unit
-            local downDir = Vector3.new(fwd.X, 0.35, fwd.Z).Unit
+            local airDir = Vector3.new(fwd.X, 0.35, fwd.Z).Unit
             local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
             local vPow = atPeak and 127 or 55
-            if fbPk and fbPk.send and (root.Position - bPos).Magnitude <= 14 then
-                pcall(function() fbPk.send() end)
-            end
-            if cfPk and cfPk.send then
-                local fakeEye = leadPos + Vector3.new(0, 1.5, 0)
-                pcall(function()
-                    cfPk.send({
-                        adjustedDirection = downDir,
-                        camCFrame = CFrame.lookAt(fakeEye, fakeEye + downDir),
-                    })
-                end)
-            end
-            fireVolley(vPow)
-            blocked = true
-            titanCdEnd = os.clock() + 0.5
-            stopTitanBlock()
+            desyncVolleyAt(root, leadPos, airDir, vPow, true)
+            volleyCooldownUntil = t + 0.08
         end
     end
 
@@ -623,17 +642,7 @@ local function onThorsHammer()
             if b then
                 local aim = flat(b.Position - root.Position)
                 local dir = aim.Magnitude > 0.1 and aim.Unit or flat(root.CFrame.LookVector).Unit
-                if cfPk and cfPk.send then
-                    local fakeEye = b.Position + Vector3.new(0, 1.5, 0)
-                    pcall(function()
-                        cfPk.send({
-                            adjustedDirection = dir,
-                            camCFrame = CFrame.lookAt(fakeEye, fakeEye + dir),
-                        })
-                    end)
-                end
-                fireVolley(1)
-                fireVolley(1)
+                desyncVolleyAt(root, b.Position, dir, 1, false)
             end
         end
     end)
@@ -666,6 +675,11 @@ local function disable()
     if disabled then return end
     disabled = true
     titanActive = false
+    if desyncRestoreCF and desyncRoot and desyncRoot.Parent then
+        pcall(function() desyncRoot.CFrame = desyncRestoreCF end)
+    end
+    desyncRestoreCF = nil
+    desyncRoot = nil
     if thorStopFn then thorStopFn() end
     if thorRangePart and thorRangePart.Parent then
         pcall(function() thorRangePart:Destroy() end)
