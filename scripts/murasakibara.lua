@@ -453,21 +453,20 @@ local function onFastReflexes()
 
     reflexCdEnd = now + REFLEX_CD
     reflexActive = true
-    local startPos = root.Position
-    local endPos = startPos + dir * REFLEX_DIST
     local startedAt = now
-    local wasAnchored = root.Anchored
-    root.Anchored = false
+    local runDur = 0.85
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local origSpeed = hum and hum.WalkSpeed or 30
+    if hum then hum.WalkSpeed = math.max(origSpeed, 48) end
     pcall(function()
-        local hum = char:FindFirstChildOfClass("Humanoid")
         local anim = hum and (hum:FindFirstChildOfClass("Animator") or hum)
         if anim then
             local a = Instance.new("Animation")
             a.AnimationId = SHIDOU_RUN_ANIM
             local tr = anim:LoadAnimation(a)
             tr.Priority = Enum.AnimationPriority.Action4
-            tr:Play(0.05, 1, 0.75)
-            task.delay(REFLEX_DURATION, function()
+            tr:Play(0.05, 1, 1.0)
+            task.delay(runDur, function()
                 pcall(function() tr:Stop(0.1) end)
                 pcall(function() a:Destroy() end)
             end)
@@ -477,20 +476,14 @@ local function onFastReflexes()
 
     local conn
     conn = RunService.Heartbeat:Connect(function()
-        if disabled or not root.Parent then
+        if disabled or not root.Parent or not hum or (os.clock() - startedAt) >= runDur then
             reflexActive = false
+            if hum and hum.Parent then hum.WalkSpeed = origSpeed end
             if conn then conn:Disconnect() end
             return
         end
-        local t = math.clamp((os.clock() - startedAt) / REFLEX_DURATION, 0, 1)
-        local alpha = 1 - (1 - t) ^ 3
-        local cur = startPos:Lerp(endPos, alpha)
-        root.CFrame = CFrame.lookAt(cur, cur + dir)
-        if t >= 1 then
-            reflexActive = false
-            root.Anchored = wasAnchored
-            if conn then conn:Disconnect() end
-        end
+        local tPos = findBallCarrierPos(char) or (root.Position + dir * 20)
+        hum:MoveTo(tPos)
     end)
 end
 
