@@ -609,10 +609,36 @@ local function onThorsHammer()
     end)
 end
 
+local thorRangePart = nil
+local function updateThorRangeVisual(char, root)
+    if disabled or not char or not root then return end
+    if not thorRangePart or not thorRangePart.Parent then
+        local p = Instance.new("Part")
+        p.Name = "ThorHammerRange"
+        p.Shape = Enum.PartType.Cylinder
+        p.Anchored = true
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Material = Enum.Material.Neon
+        p.Color = PURPLE_TOP
+        p.Transparency = 0.85
+        p.Size = Vector3.new(0.25, THOR_RANGE * 2, THOR_RANGE * 2)
+        p.Parent = workspace
+        thorRangePart = p
+    end
+    local gp = findEnemyGoalPos(char, root)
+    thorRangePart.CFrame = CFrame.new(gp.X, 0.25, gp.Z) * CFrame.Angles(0, 0, math.rad(90))
+end
+
 local function disable()
     if disabled then return end
     disabled = true
     titanActive = false
+    if thorRangePart and thorRangePart.Parent then
+        pcall(function() thorRangePart:Destroy() end)
+        thorRangePart = nil
+    end
     pcall(function()
         local ch = plr.Character
         local r = ch and ch:FindFirstChild("HumanoidRootPart")
@@ -652,6 +678,11 @@ table.insert(conns, RunService.Heartbeat:Connect(function()
     if disabled then return end
     pcall(applyUI)
     pcall(syncCooldownUI)
+    pcall(function()
+        local ch = plr.Character
+        local r = ch and ch:FindFirstChild("HumanoidRootPart")
+        if ch and r then updateThorRangeVisual(ch, r) end
+    end)
     if not titanActive and os.clock() >= titanCdEnd then
         local char = plr.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
