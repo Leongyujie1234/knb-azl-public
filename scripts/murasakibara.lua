@@ -225,7 +225,7 @@ local function fireVolley()
     if not usePk or not usePk.send then return end
     pcall(function()
         local buf = buffer.create(1)
-        local pow = 127
+        local pow = 35
         buffer.writei8(buf, 0, pow)
         usePk.send({ "volley", false, buf })
     end)
