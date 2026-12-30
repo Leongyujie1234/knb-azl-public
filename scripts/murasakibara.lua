@@ -289,11 +289,11 @@ local function clearVolleyStun(char)
     end
 end
 
-local function fireVolley()
+local function fireVolley(powOverride)
     if not usePk or not usePk.send then return end
     pcall(function()
         local buf = buffer.create(1)
-        local pow = 55
+        local pow = math.clamp(powOverride or 55, 1, 127)
         buffer.writei8(buf, 0, pow)
         usePk.send({ "volley", false, buf })
     end)
@@ -428,9 +428,11 @@ local function onTitanBlock()
             local yaw = math.atan2(-fwd.X, -fwd.Z)
             local downDir = Vector3.new(fwd.X, -0.9, fwd.Z).Unit
             root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.rad(-75), 0, 0)
+            local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
+            local vPow = atPeak and 127 or 55
             sendAimPacket(root, downDir)
-            fireVolley()
-            fireVolley()
+            fireVolley(vPow)
+            fireVolley(vPow)
             root.CFrame = savedCF
             volleyCooldownUntil = t + 0.12
         end
@@ -445,7 +447,12 @@ local function onTitanBlock()
 
     hbConn = RunService.Heartbeat:Connect(function()
         local nowT = os.clock()
-        if disabled or not titanActive or not root.Parent or (nowT - startedAt) >= TITAN_DURATION then
+        local elapsed = nowT - startedAt
+        if disabled or not titanActive or not root.Parent or elapsed >= TITAN_DURATION then
+            stopTitanBlock()
+            return
+        end
+        if elapsed >= 0.25 and (hum.FloorMaterial ~= Enum.Material.Air or (root.AssemblyLinearVelocity.Y < -10 and root.Position.Y < 5.5)) then
             stopTitanBlock()
             return
         end
