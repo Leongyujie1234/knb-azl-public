@@ -422,30 +422,24 @@ local function onTitanBlock()
             volleyWatchVel = bVel
             volleyWatchUntil = t + 0.25
 
-            local savedCF = root.CFrame
             local aimFlat = flat(leadPos - root.Position)
-            local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(savedCF.LookVector).Unit
-            local yaw = math.atan2(-fwd.X, -fwd.Z)
+            local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(root.CFrame.LookVector).Unit
             local downDir = Vector3.new(fwd.X, -0.9, fwd.Z).Unit
             local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
             local vPow = atPeak and 127 or 55
+            if cfPk and cfPk.send then
+                local fakeEye = leadPos + Vector3.new(0, 1.5, 0)
+                pcall(function()
+                    cfPk.send({
+                        adjustedDirection = downDir,
+                        camCFrame = CFrame.lookAt(fakeEye, fakeEye + downDir),
+                    })
+                end)
+            end
+            fireVolley(vPow)
             blocked = true
             titanCdEnd = os.clock() + 0.5
-            task.spawn(function()
-                if not root.Parent then return end
-                local prevAnchored = root.Anchored
-                root.Anchored = true
-                root.CFrame = CFrame.new(leadPos) * CFrame.Angles(0, yaw, 0)
-                task.wait(0.06)
-                sendAimPacket(root, downDir)
-                fireVolley(vPow)
-                task.wait(0.04)
-                if root.Parent then
-                    root.CFrame = savedCF
-                    root.Anchored = prevAnchored
-                end
-                stopTitanBlock()
-            end)
+            stopTitanBlock()
         end
     end
 
