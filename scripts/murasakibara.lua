@@ -371,140 +371,24 @@ local function getServerBall()
 end
 
 local blinkBusy = false
-local blinkCleanupFn = nil
 
-local function replicatedBlinkVolley(char, root, hum, targetPos, aimDir, pow)
-    if disabled or blinkBusy or not char or not root or not root.Parent then return end
+local function blinkExec(root, pos, fn)
+    if blinkBusy or not root or not root.Parent then return end
     blinkBusy = true
-    char:SetAttribute("cantgetball", true)
-
-    local saveRootCF = root.CFrame
+    local origCf = root.CFrame
     local origVel = root.AssemblyLinearVelocity
-    local cam = workspace.CurrentCamera
-    local saveCamCF = cam and cam.CFrame
-    local oldCamType = cam and cam.CameraType
-    local aimFlat = flat(aimDir)
-    local yaw = aimFlat.Magnitude > 0.05 and math.atan2(-aimFlat.X, -aimFlat.Z) or select(2, saveRootCF:ToOrientation())
-
-    local ping = 0
-    pcall(function() ping = plr:GetNetworkPing() end)
-    local holdTime = math.clamp(ping + 0.06, 0.06, 0.14)
-
-    local savedTrans = {}
-    local savedHl = {}
-    for _, d in ipairs(char:GetDescendants()) do
-        if d:IsA("BasePart") then
-            savedTrans[d] = d.LocalTransparencyModifier
-            d.LocalTransparencyModifier = 1
-        elseif d:IsA("Highlight") then
-            savedHl[d] = d.Enabled
-            d.Enabled = false
-        elseif d:IsA("SelectionBox") then
-            savedHl[d] = d.Visible
-            d.Visible = false
-        end
-    end
-
-    local invisTrack = nil
-    pcall(function()
-        local an = hum and (hum:FindFirstChildOfClass("Animator") or hum)
-        if an then
-            local a = Instance.new("Animation")
-            a.AnimationId = INVIS_ANIM_ID
-            local tr = an:LoadAnimation(a)
-            tr.Priority = Enum.AnimationPriority.Action4
-            tr.Looped = true
-            tr:Play(0)
-            tr.TimePosition = 0
-            tr:AdjustSpeed(0)
-            invisTrack = tr
-        end
-    end)
-
-    local AIM_SET = "MuraAimSet"
-    local CAM_LOCK = "MuraCamLock"
-    pcall(function() RunService:UnbindFromRenderStep(AIM_SET) end)
-    pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
-    aimOverrideDir = aimDir
-    aimOverrideUntil = os.clock() + holdTime + 0.30
-    sendAimPacket(root, aimDir, targetPos)
-    if cam and saveCamCF then
-        cam.CameraType = Enum.CameraType.Scriptable
-        RunService:BindToRenderStep(AIM_SET, Enum.RenderPriority.Camera.Value - 1, function()
-            if cam and aimOverrideCamCF then cam.CFrame = aimOverrideCamCF end
-            if root.Parent and aimOverrideDir then
-                sendAimPacket(root, aimOverrideDir, root.Position)
-            end
-        end)
-        RunService:BindToRenderStep(CAM_LOCK, Enum.RenderPriority.Last.Value, function()
-            if cam and saveCamCF then cam.CFrame = saveCamCF end
-        end)
-    end
-
-    local cleaned = false
-    local function cleanupBlink()
-        if cleaned then return end
-        cleaned = true
-        pcall(function() RunService:UnbindFromRenderStep(AIM_SET) end)
-        pcall(function() RunService:UnbindFromRenderStep(CAM_LOCK) end)
-        if cam and oldCamType then
-            cam.CameraType = oldCamType
-            if saveCamCF then cam.CFrame = saveCamCF end
-        end
+    fn()
+    root.CFrame = CFrame.new(pos) * origCf.Rotation
+    fn()
+    fn()
+    task.spawn(function()
+        RunService.Heartbeat:Wait()
         if root and root.Parent then
-            root.CFrame = saveRootCF
+            root.CFrame = origCf
             root.AssemblyLinearVelocity = origVel
         end
-        if invisTrack then
-            pcall(function()
-                invisTrack:Stop(0)
-                invisTrack:Destroy()
-            end)
-        end
-        for d, v in pairs(savedTrans) do
-            if d and d.Parent then d.LocalTransparencyModifier = v end
-        end
-        for d, v in pairs(savedHl) do
-            if d and d.Parent then
-                if d:IsA("Highlight") then d.Enabled = v else d.Visible = v end
-            end
-        end
-        if blinkCleanupFn == cleanupBlink then blinkCleanupFn = nil end
         blinkBusy = false
-        if char and char.Parent and not thorActive then
-            char:SetAttribute("cantgetball", false)
-        end
-    end
-    blinkCleanupFn = cleanupBlink
-
-    local ok, err = pcall(function()
-        local holdEnd = os.clock() + holdTime
-        while not disabled and root.Parent and os.clock() < holdEnd do
-            local bPos, bVel = getServerBall()
-            local curTarget = targetPos
-            if bPos then
-                curTarget = bPos + (bVel or Vector3.zero) * 0.04
-            end
-            root.CFrame = CFrame.new(curTarget) * CFrame.Angles(0, yaw, 0)
-            root.AssemblyLinearVelocity = Vector3.zero
-            sendAimPacket(root, aimDir, curTarget)
-            RunService.Heartbeat:Wait()
-        end
-
-        if disabled or not root.Parent then return end
-        sendAimPacket(root, aimDir, root.Position)
-        for _ = 1, 6 do
-            fireVolley(pow)
-        end
-        RunService.Heartbeat:Wait()
-        if disabled or not root.Parent then return end
-        sendAimPacket(root, aimDir, root.Position)
-        for _ = 1, 6 do
-            fireVolley(pow)
-        end
     end)
-    if not ok then dbg("replicatedBlinkVolley err:", err) end
-    cleanupBlink()
 end
 
 local function getLooseBallVel(bPart)
@@ -613,7 +497,7 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if not blinkBusy and (t - volleyCooldownUntil) >= 0.18 then
+        if not blinkBusy and (t - volleyCooldownUntil) >= 0.07 then
             volleyCooldownUntil = t
             volleyWatchVel = bVel
             volleyWatchUntil = t + 0.35
@@ -622,8 +506,14 @@ local function onTitanBlock()
             local fwd = aimFlat.Magnitude > 0.1 and aimFlat.Unit or flat(root.CFrame.LookVector).Unit
             local airDir = Vector3.new(fwd.X, 0.35, fwd.Z).Unit
             local atPeak = hum.FloorMaterial == Enum.Material.Air and math.abs(root.AssemblyLinearVelocity.Y) <= 22
-            local vPow = atPeak and 127 or 55
-            task.spawn(replicatedBlinkVolley, char, root, hum, leadPos, airDir, vPow)
+            local vPow = atPeak and 105 or 55
+            sendAimPacket(root, airDir, leadPos)
+            if horizDist <= 15 and vertDist <= 5 then
+                fireVolley(vPow)
+                fireVolley(vPow)
+            else
+                blinkExec(root, leadPos, function() fireVolley(vPow) end)
+            end
         end
     end
 
@@ -919,10 +809,7 @@ local function disable()
     if disabled then return end
     disabled = true
     titanActive = false
-    if blinkCleanupFn then blinkCleanupFn() end
     if thorStopFn then thorStopFn() end
-    pcall(function() RunService:UnbindFromRenderStep("MuraAimSet") end)
-    pcall(function() RunService:UnbindFromRenderStep("MuraCamLock") end)
     pcall(function() RunService:UnbindFromRenderStep("ThorAimSet") end)
     pcall(function() RunService:UnbindFromRenderStep("ThorCamLock") end)
     aimOverrideDir = nil
@@ -979,21 +866,6 @@ table.insert(conns, RunService.Heartbeat:Connect(function()
             updateThorRangeVisual(ch, r)
         end
     end)
-    if not titanActive and not thorActive and os.clock() >= titanCdEnd then
-        local char = plr.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if root and not char:GetAttribute("cantgetball") and not char:GetAttribute("InMarble") then
-            local bPos, bVel = getServerBall()
-            if bPos then
-                local dy = bPos.Y - root.Position.Y
-                if dy >= TITAN_AUTO_MIN_HEIGHT and dy <= TITAN_MAX_HEIGHT and flat(bPos - root.Position).Magnitude <= TITAN_RADIUS then
-                    if bVel and bVel.Magnitude >= TITAN_AUTO_MIN_SPEED then
-                        onTitanBlock()
-                    end
-                end
-            end
-        end
-    end
 end))
 table.insert(conns, plr.CharacterAdded:Connect(function()
     task.wait(0.25)
