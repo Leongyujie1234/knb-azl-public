@@ -485,11 +485,6 @@ local function onTitanBlock()
     local blocked = false
 
     pcall(function()
-        hum:ChangeState(Enum.HumanoidStateType.Jumping)
-        local vel = root.AssemblyLinearVelocity
-        root.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(vel.Y, TITAN_JUMP_POWER), vel.Z)
-    end)
-    pcall(function()
         local anim = hum:FindFirstChildOfClass("Animator") or hum
         local a = Instance.new("Animation")
         a.AnimationId = REO_SERPENT_HEADER_ANIM
@@ -594,10 +589,6 @@ local function onTitanBlock()
         local nowT = os.clock()
         local elapsed = nowT - startedAt
         if disabled or not titanActive or not root.Parent or elapsed >= TITAN_DURATION then
-            stopTitanBlock()
-            return
-        end
-        if elapsed >= 0.55 and root.AssemblyLinearVelocity.Y <= 0 and hum.FloorMaterial ~= Enum.Material.Air then
             stopTitanBlock()
             return
         end
