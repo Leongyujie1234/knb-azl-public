@@ -213,7 +213,7 @@ local function fireVolley()
     if not usePk or not usePk.send then return end
     pcall(function()
         local buf = buffer.create(1)
-        local pow = math.random(20, 50)
+        local pow = 120
         buffer.writei8(buf, 0, pow)
         usePk.send({ "volley", false, buf })
     end)
@@ -340,7 +340,7 @@ local function onTitanBlock()
         local leadHorizDist = flat(leadPos - root.Position).Magnitude
         if (horizDist > TITAN_RADIUS and leadHorizDist > TITAN_RADIUS) or vertDist > TITAN_MAX_HEIGHT then return end
 
-        if (t - volleyCooldownUntil) >= 0.04 then
+        if (t - volleyCooldownUntil) >= 0.35 then
             volleyCooldownUntil = t
             volleyWatchVel = bVel
             volleyWatchUntil = t + 0.25
