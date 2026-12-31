@@ -32,6 +32,8 @@ end
 ensureKurokoFolders()
 
 local GH_RAW_BASE = "https://raw.githubusercontent.com/Leongyujie1234/knb-azl-public/main/"
+local GH_API_BASE = "https://api.github.com/repos/Leongyujie1234/knb-azl-public/contents/"
+local syncedScripts = {}
 local GH_FILES = {
     { remote = "scripts/akashi.lua", localPath = KUROKO_SCRIPTS .. "/akashi.lua" },
     { remote = "scripts/nash.lua", localPath = KUROKO_SCRIPTS .. "/nash.lua" },
@@ -44,12 +46,19 @@ local GH_FILES = {
 }
 
 local function fetchRemote(remotePath)
+    local req = request or http_request or (syn and syn.request)
+    if req then
+        local apiUrl = GH_API_BASE .. remotePath .. "?ref=main"
+        local ok, res = pcall(req, { Url = apiUrl, Method = "GET", Headers = { Accept = "application/vnd.github.raw" } })
+        if ok and type(res) == "table" and res.StatusCode == 200 and type(res.Body) == "string" and #res.Body > 0 then
+            return res.Body
+        end
+    end
     local url = GH_RAW_BASE .. remotePath
     local okGet, body = pcall(function() return game:HttpGet(url) end)
     if okGet and type(body) == "string" and #body > 0 and body ~= "404: Not Found" and not body:match("^%s*404:%s*Not Found") then
         return body
     end
-    local req = request or http_request or (syn and syn.request)
     if req then
         local ok, res = pcall(req, { Url = url, Method = "GET" })
         if ok and type(res) == "table" and res.StatusCode == 200 and type(res.Body) == "string" and #res.Body > 0 then
@@ -69,6 +78,7 @@ local function syncFromGitHub(forceOverride)
             local body = fetchRemote(f.remote)
             if body then
                 pcall(writefile, f.localPath, body)
+                if isScript then syncedScripts[f.remote] = true end
             end
         end
     end
@@ -141,7 +151,16 @@ local function unloadAll()
 end
 
 local function resolveScriptSource(sel)
-    -- Use local cached copy first for instant 0ms switching (background sync keeps it fresh)
+    -- Fetch uncached GitHub API copy once per loader run so pushes apply immediately
+    if not syncedScripts[sel.remote] then
+        local remoteSrc = fetchRemote(sel.remote)
+        if remoteSrc then
+            syncedScripts[sel.remote] = true
+            if writefile then pcall(writefile, sel.paths[1], remoteSrc) end
+            return remoteSrc
+        end
+    end
+    -- Use local cached copy for instant 0ms switching after first sync
     if isfile and readfile then
         for _, p in ipairs(sel.paths) do
             local ok, exists = pcall(isfile, p)
@@ -155,6 +174,7 @@ local function resolveScriptSource(sel)
     end
     local remoteSrc = fetchRemote(sel.remote)
     if remoteSrc then
+        syncedScripts[sel.remote] = true
         if writefile then pcall(writefile, sel.paths[1], remoteSrc) end
         return remoteSrc
     end
