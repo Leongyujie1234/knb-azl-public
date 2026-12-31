@@ -40,12 +40,10 @@ local syncedScripts = {}
 local GH_FILES = {
     { remote = "scripts/akashi.lua", localPath = KUROKO_SCRIPTS .. "/akashi.lua" },
     { remote = "scripts/nash.lua", localPath = KUROKO_SCRIPTS .. "/nash.lua" },
-    { remote = "scripts/murasakibara.lua", localPath = KUROKO_SCRIPTS .. "/murasakibara.lua" },
     { remote = "assets/emperor_eye_v2.wav", localPath = KUROKO_ASSETS .. "/emperor_eye_v2.wav" },
     { remote = "assets/TRUE%20emperor%20eye.wav", localPath = KUROKO_ASSETS .. "/TRUE emperor eye.wav" },
     { remote = "assets/akashi_banner_v3.jpg", localPath = KUROKO_ASSETS .. "/akashi_banner_v3.jpg" },
     { remote = "assets/nash_banner_v2.jpg", localPath = KUROKO_ASSETS .. "/nash_banner_v2.jpg" },
-    { remote = "assets/murasakibara_banner_v2.jpg", localPath = KUROKO_ASSETS .. "/murasakibara_banner_v2.jpg" },
 }
 
 local function fetchRemote(remotePath)
@@ -121,23 +119,6 @@ local MOVESETS = {
             "Kuroko/scripts/nash.lua",
             "nash.lua",
             "scripts/nash.lua",
-        },
-    },
-    {
-        id = "murasakibara",
-        name = "Murasakibara",
-        quote = "Crush them all.",
-        remote = "scripts/murasakibara.lua",
-        imageRemote = "assets/murasakibara_banner_v2.jpg",
-        imagePath = KUROKO_ASSETS .. "/murasakibara_banner_v2.jpg",
-        color = Color3.fromRGB(165, 95, 255),
-        bgColor = Color3.fromRGB(100, 40, 185),
-        offGlobal = "__MurasakibaraOff",
-        layoutOrder = -8,
-        paths = {
-            "Kuroko/scripts/murasakibara.lua",
-            "murasakibara.lua",
-            "scripts/murasakibara.lua",
         },
     },
 }
@@ -347,23 +328,29 @@ local function toggleMoveset(m)
         if not chunk then
             local src = resolveScriptSource(m)
             if not src then
+                warn("[KNB] failed to fetch script:", m.id)
                 busy = false
                 updateCardVisuals()
                 return
             end
             -- Decode once via loadstring, cache compiled runner for instant switches
-            chunk = loadstring(src)
+            local compErr
+            chunk, compErr = loadstring(src)
             if chunk then
                 chunkCache[m.id] = chunk
+            else
+                warn("[KNB] loadstring failed:", m.id, compErr)
             end
         end
         unloadAll()
         task.wait(0.05)
         if chunk then
-            local ok = pcall(chunk)
+            local ok, runErr = pcall(chunk)
             activeId = ok and m.id or nil
             if ok then
                 showStyleToast("Changed style to " .. m.name)
+            else
+                warn("[KNB] runtime error:", m.id, runErr)
             end
         end
         busy = false
