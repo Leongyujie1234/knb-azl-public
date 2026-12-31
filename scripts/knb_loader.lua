@@ -15,6 +15,9 @@ local KUROKO_SCRIPTS = KUROKO_ROOT .. "/scripts"
 local KUROKO_ASSETS = KUROKO_ROOT .. "/assets"
 
 local function ensureKurokoFolders()
+    if delfolder and isfolder and isfolder(KUROKO_ROOT) then
+        pcall(delfolder, KUROKO_ROOT)
+    end
     if makefolder then
         for _, dir in ipairs({ KUROKO_ROOT, KUROKO_SCRIPTS, KUROKO_ASSETS }) do
             if not (isfolder and isfolder(dir)) then
