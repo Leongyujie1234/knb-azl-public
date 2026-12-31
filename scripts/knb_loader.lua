@@ -40,7 +40,7 @@ local syncedScripts = {}
 local GH_FILES = {
     { remote = "scripts/akashi.lua", localPath = KUROKO_SCRIPTS .. "/akashi.lua" },
     { remote = "scripts/nash.lua", localPath = KUROKO_SCRIPTS .. "/nash.lua" },
-    { remote = "assets/emperor_eye_v2.wav", localPath = KUROKO_ASSETS .. "/emperor_eye_v2.wav" },
+    { remote = "assets/emperor_eye_v3.wav", localPath = KUROKO_ASSETS .. "/emperor_eye_v3.wav" },
     { remote = "assets/TRUE%20emperor%20eye.wav", localPath = KUROKO_ASSETS .. "/TRUE emperor eye.wav" },
     { remote = "assets/akashi_banner_v3.jpg", localPath = KUROKO_ASSETS .. "/akashi_banner_v3.jpg" },
     { remote = "assets/nash_banner_v2.jpg", localPath = KUROKO_ASSETS .. "/nash_banner_v2.jpg" },
